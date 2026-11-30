@@ -89,7 +89,7 @@ $FUNNELS = @(
     dateFrom='2026-11-23'
     splitFamily='^SIP-L22(-\d+)?$'; splitFrom='2026-11-09'
     campExclude='\|\s*E3-AQC\s*\|'
-    goalSpend=30000; goalDate='2026-11-30' }
+    goalSpend=25000; goalDate='2026-11-30' }   # 30/11: meta do L22-4 corrigida p/ R$ 25 mil (era 30 mil)
 )
 # teste local: -Only l22b,l22c roda so esses funis (o workflow chama sem -Only = todos)
 if($Only){ $onlyKeys=@($Only -split ',' | ForEach-Object { $_.Trim() }); $FUNNELS=@($FUNNELS | Where-Object { $onlyKeys -contains $_.key }) }

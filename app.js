@@ -796,6 +796,38 @@ function goalSplitCard(split,goal){
     +'<div class="split-note"><b>Acompanhamento diário</b> — no último dia ('+fmtBR(today)+'): '+todayTxt+'</div>'
     +'</div>';
 }
+/* ---- card QUENTE × FRIO por plataforma (ex.: L23 = 70% quente / 30% frio em Google e em Meta) ----
+   campanha quente = nome com QUENTE/RMKT/AQC (isQuente, mesma regra do gráfico quente×frio); o resto = frio */
+function goalTempCard(temp, goal, split){
+  var tq=+temp.quente||0, tf=+temp.frio||0, sp=split||{google:1,meta:0}, today=maxDate;
+  var A={google:{q:0,f:0},meta:{q:0,f:0}}, T={google:{q:0,f:0},meta:{q:0,f:0}};
+  grain.forEach(function(r){ var c=A[r.channel]; if(!c||!isDate(r.date)) return; var s=+r.spend||0, hot=isQuente(r.campaign);
+    if(hot) c.q+=s; else c.f+=s; if(r.date===today){ if(hot) T[r.channel].q+=s; else T[r.channel].f+=s; } });
+  function row(name,color,ch){ var a=A[ch], tot=a.q+a.f, share=dv(a.q,tot), chGoal=goal*(+sp[ch]||0);
+    var st = tot<=0 ? {t:'sem gasto',c:'muted3'} : (Math.abs(share-tq)<=0.05?{t:'no alvo ✓',c:'g-ok'}:{t:(share<tq?'pouco quente':'quente demais'),c:'g-bad'});
+    var tt=T[ch], tTot=tt.q+tt.f, tShare=dv(tt.q,tTot);
+    var remQ=Math.max(0,chGoal*tq-a.q), remF=Math.max(0,chGoal*tf-a.f);
+    return {ok:tot>0&&Math.abs(share-tq)<=0.05, has:tot>0, html:'<div class="splitrow">'
+      +'<div class="split-top"><span class="split-name"><span class="dot" style="background:'+color+'"></span>'+name+' <small class="muted2">'+money0(tot)+'</small></span>'
+        +'<span class="split-val"><b style="color:'+HOTC.q+'">Quente '+pct(share*100)+'</b> · <b style="color:'+HOTC.f+'">Frio '+pct((1-share)*100)+'</b> <small class="split-st '+st.c+'">'+st.t+'</small></span></div>'
+      +'<div class="split-bar"><span class="split-fill" style="width:'+(tot>0?share*100:0).toFixed(1)+'%;background:'+HOTC.q+'"></span>'
+        +'<span class="split-tgt" style="left:'+(tq*100).toFixed(1)+'%" title="alvo '+pct(tq*100)+' quente"></span></div>'
+      +'<div class="split-foot">quente <b>'+money0(a.q)+'</b> de '+money0(chGoal*tq)+(remQ>0?' (faltam <b>'+money0(remQ)+'</b>)':' <b class="g-ok">✓</b>')
+        +' · frio <b>'+money0(a.f)+'</b> de '+money0(chGoal*tf)+(remF>0?' (faltam <b>'+money0(remF)+'</b>)':' <b class="g-ok">✓</b>')
+        +' · <span class="muted2">hoje: '+(tTot>0?'quente '+pct(tShare*100)+' / frio '+pct((1-tShare)*100):'sem gasto')+'</span></div>'
+      +'</div>'}; }
+  var g=row('Google',COL.vi,'google'), m=row('Meta',COL.cy,'meta');
+  var anyHas=g.has||m.has, allOk=(!g.has||g.ok)&&(!m.has||m.ok);
+  var verdict = !anyHas ? {t:'Ainda sem gasto registrado',c:'',ico:'⏳'}
+    : allOk ? {t:'Dentro da divisão quente × frio nas duas plataformas',c:'okdone',ico:'✅'}
+    : {t:'Fora do alvo em '+[(!g.ok&&g.has)?'Google':'',(!m.ok&&m.has)?'Meta':''].filter(Boolean).join(' e ')+' — alvo '+pct(tq*100)+' quente / '+pct(tf*100)+' frio',c:'behind',ico:'⚠️'};
+  return '<div class="card goalcard splitcard">'
+    +'<div class="card-h">🌡️ Público quente × frio por plataforma <span class="hint">meta <b style="color:'+HOTC.q+'">'+pct(tq*100)+' quente</b> · <b style="color:'+HOTC.f+'">'+pct(tf*100)+' frio</b> dentro de cada plataforma · campanha com QUENTE/RMKT no nome = quente, o resto = frio · tolerância ±5 pp</span></div>'
+    +'<div class="split-verdict '+verdict.c+'"><span class="sv-ico">'+verdict.ico+'</span><span class="sv-t">'+verdict.t+'</span></div>'
+    +'<div class="split-rows">'+g.html+m.html+'</div>'
+    +'<div class="split-note">Valores-alvo = meta de '+money0(goal)+' × fatia da plataforma × fatia do público · último dia com dados: '+fmtBR(today)+'</div>'
+    +'</div>';
+}
 function mountGoal(){
   var box=el('goalWrap'); if(!box) return;
   var html='';
@@ -807,6 +839,8 @@ function mountGoal(){
   }
   // divisão de verba por canal (ex.: L22 80/20)
   if(D.goalSplit && goal>0){ html+=goalSplitCard(D.goalSplit, goal); }
+  // quente × frio DENTRO de cada plataforma (ex.: L23 70/30)
+  if(D.goalTemp && goal>0){ html+=goalTempCard(D.goalTemp, goal, D.goalSplit); }
   // metas por FASE (ex.: S3 do S1) — sempre visíveis, cada uma com o gasto da sua turma
   var FG=D.faseGoals||{};
   Object.keys(FG).forEach(function(fk){ var g=FG[fk]||{}, gs=+g.spend||0, gd=g.date||''; if(!(gs>0)||!gd) return;
@@ -831,7 +865,7 @@ function lgTrack(map, G, S, E){
     cum+=got;
   }
   var before=0, achieved=0; keys.forEach(function(d){ if(d>E) return; achieved+=+map[d]||0; if(d<tISO) before+=+map[d]||0; });
-  var totalDays=Math.max(1,daysBetween(S,E)+1), over=tISO>E, daysLeft=over?0:daysBetween(tISO,E)+1;
+  var totalDays=Math.max(1,daysBetween(S,E)+1), over=tISO>E, daysLeft=over?0:daysBetween(tISO<S?S:tISO,E)+1;   // meta que ainda não começou: dias a partir do início
   var elapsed=Math.max(0,Math.min(totalDays,daysBetween(S,tISO)));           // dias COMPLETOS desde o início (até ontem)
   var idealBefore=G*elapsed/totalDays;
   var full=rows.filter(function(r){ return r.date<tISO; }), last7=full.slice(-7);
@@ -849,7 +883,10 @@ function lgTrafficMaps(){ var g={},m={},t={};
 function lgOn(){ var LG=D.leadGoal; return !!(LG && +LG.total>0 && LG.date); }
 function lgStart(){ return D.leadGoal.start || D.dateMin || D.leadGoal.date; }
 // mínimo/dia da meta de tráfego p/ o gráfico "Leads por dia" do Funil (canal-aware: Geral=total, Google=80%, Meta=20%)
-function lgReqFor(ch){ if(!lgOn()) return null; var LG=D.leadGoal, M=lgTrafficMaps();
+function lgOrganic(){ return lgOn() && D.leadGoal.kind==='organic'; }
+// leads ORGÂNICOS por dia (utm_medium não pago, do diário pago×orgânico) — meta geral do L23
+function lgOrganicMap(){ var o={}; arr(D.paidDaily).forEach(function(r){ if(isDate(r.date)) o[r.date]=+r.org||0; }); return o; }
+function lgReqFor(ch){ if(!lgOn()||lgOrganic()) return null; var LG=D.leadGoal, M=lgTrafficMaps();
   var share= ch==='google'?(+LG.google||0) : ch==='meta'?(+LG.meta||0) : 1;
   var map  = ch==='google'?M.google : ch==='meta'?M.meta : M.total;
   if(!(share>0)) return null;
@@ -868,7 +905,8 @@ function lgChRow(name,color,T){ var p=clamp(T.G>0?T.achieved/T.G:0);
     +'<span class="lg-ch-val"><b>'+intf(T.achieved)+'</b> de '+intf(Math.round(T.G))+' <small>'+pct(p*100)+'</small></span></div>'
     +lgBar(T,color,'sm')
     +'<div class="lg-ch-foot"><span>mínimo hoje <b>'+intf(Math.ceil(T.reqToday))+'/dia</b></span><span>ritmo 7d <b>'+intf(Math.round(T.pace))+'/dia</b></span>'+lgStatusChip(T)+'</div></div>'; }
-function lgChart(elId, T, mapG, mapM){
+function lgChart(elId, T, mapG, mapM, opt){
+  opt=opt||{}; var cG=opt.single?(opt.color||COL.good):COL.vi;   // opt.single = série única (ex.: orgânicos do L23)
   var rows=T.rows; if(!el(elId)) return;
   if(!rows.length){ el(elId).innerHTML='<div class="empty">A meta ainda não começou.</div>'; return; }
   var W=760,H=250,pl=40,pr=12,pt=20,pb=24,pw=W-pl-pr,ph=H-pt-pb,base=pt+ph;
@@ -880,7 +918,7 @@ function lgChart(elId, T, mapG, mapM){
   rows.forEach(function(r,i){ var xc=pl+gw*i+gw/2, g=+mapG[r.date]||0, m=+mapM[r.date]||0, op=r.partial?' opacity=".45"':'';
     var hm=ph*Math.min(1,m/maxV), hg=ph*Math.min(1,g/maxV);
     if(m>0) s+='<rect x="'+(xc-bw/2).toFixed(1)+'" y="'+(base-hm).toFixed(1)+'" width="'+bw.toFixed(1)+'" height="'+hm.toFixed(1)+'" rx="1.5" fill="'+COL.cy+'"'+op+'/>';
-    if(g>0) s+='<rect x="'+(xc-bw/2).toFixed(1)+'" y="'+(base-hm-hg).toFixed(1)+'" width="'+bw.toFixed(1)+'" height="'+hg.toFixed(1)+'" rx="1.5" fill="'+COL.vi+'"'+op+'/>';
+    if(g>0) s+='<rect x="'+(xc-bw/2).toFixed(1)+'" y="'+(base-hm-hg).toFixed(1)+'" width="'+bw.toFixed(1)+'" height="'+hg.toFixed(1)+'" rx="1.5" fill="'+cG+'"'+op+'/>';
     var dy=Math.max(pt-8, y(r.got)-8);
     s+= r.partial ? '<circle cx="'+xc.toFixed(1)+'" cy="'+dy.toFixed(1)+'" r="3.4" fill="none" stroke="#8093b3" stroke-width="1.3"/>'
                   : '<circle cx="'+xc.toFixed(1)+'" cy="'+dy.toFixed(1)+'" r="3.4" fill="'+(r.ok?'#34d399':'#f2637e')+'"/>';
@@ -891,19 +929,58 @@ function lgChart(elId, T, mapG, mapM){
   xticks(rows).forEach(function(i){ s+='<text x="'+(pl+gw*i+gw/2).toFixed(1)+'" y="'+(H-6)+'" text-anchor="middle" fill="#586a8c" font-size="9">'+fmtBR(rows[i].date)+'</text>'; });
   s+=hitRects(rows,pl,gw,pt,ph)+'</svg>';
   el(elId).innerHTML='<div class="chart">'+s+'</div><div class="chart-legend wrap">'
-    +'<span><span class="dot" style="background:'+COL.vi+'"></span>Google</span><span><span class="dot" style="background:'+COL.cy+'"></span>Meta</span>'
+    +(opt.single ? '<span><span class="dot" style="background:'+cG+'"></span>'+esc(opt.single)+'</span>'
+                 : '<span><span class="dot" style="background:'+COL.vi+'"></span>Google</span><span><span class="dot" style="background:'+COL.cy+'"></span>Meta</span>')
     +'<span><span class="ln" style="background:#f5b041"></span>mínimo do dia p/ a meta</span>'
     +'<span><span class="dot" style="background:#34d399;border-radius:50%"></span>bateu o mínimo</span><span><span class="dot" style="background:#f2637e;border-radius:50%"></span>abaixo</span><span><span class="dot" style="border:1.3px solid #8093b3;border-radius:50%;background:none"></span>hoje (parcial)</span></div>';
   bindHits(elId, rows, function(r){ var g=+mapG[r.date]||0, m=+mapM[r.date]||0, diff=r.got-r.reqC;
     return '<div class="tt-d">'+fmtBR(r.date)+(r.partial?' · hoje (parcial)':'')+'</div>'
-      +'<div class="tt-r"><span style="color:'+COL.vi2+'">Google</span><b>'+intf(g)+'</b></div>'
-      +'<div class="tt-r"><span style="color:'+COL.cy+'">Meta</span><b>'+intf(m)+'</b></div>'
-      +'<div class="tt-r"><span>Total tráfego</span><b>'+intf(r.got)+'</b></div>'
+      +(opt.single ? '<div class="tt-r"><span style="color:'+cG+'">'+esc(opt.single)+'</span><b>'+intf(r.got)+'</b></div>'
+        : '<div class="tt-r"><span style="color:'+COL.vi2+'">Google</span><b>'+intf(g)+'</b></div>'
+          +'<div class="tt-r"><span style="color:'+COL.cy+'">Meta</span><b>'+intf(m)+'</b></div>'
+          +'<div class="tt-r"><span>Total tráfego</span><b>'+intf(r.got)+'</b></div>')
       +'<div class="tt-r"><span style="color:#f5b041">Mínimo do dia</span><b>'+intf(r.reqC)+'</b></div>'
       +'<div class="tt-sub">'+(r.partial?'dia em andamento':(r.ok?'<b class="g-ok">✓ bateu (+'+intf(diff)+')</b>':'<b class="g-bad">✗ abaixo ('+intf(diff)+')</b>'))+' · acumulado <b>'+intf(r.cumBefore+r.got)+'</b> ('+pct(dv(r.cumBefore+r.got,T.G)*100)+')</div>'; });
 }
+/* meta geral de leads ORGÂNICOS (L23: 50 mil de 02/12 a 10/01) — mesma lógica de mínimo/dia da meta de tráfego */
+function organicGoalCard(){
+  var LG=D.leadGoal, G=+LG.total, E=LG.date, S=lgStart(), dl=fmtBR(E), OC=COL.good;
+  var map=lgOrganicMap(), T=lgTrack(map,G,S,E), pctDone=clamp(T.achieved/G), nearTol=Math.max(1,T.idealBefore*0.01);
+  var heroCls = T.done?' okdone':(T.over||-T.ahead>nearTol?' behind':'');
+  var heroVal = T.done?'Meta batida 🎉':T.over?'Prazo encerrado':intf(Math.ceil(T.reqToday))+'<span class="gh-u">leads/dia</span>';
+  var heroLab = T.done?'já são <b>'+intf(T.achieved)+'</b> leads orgânicos'
+              : T.over?'o prazo de '+dl+' passou · faltaram <b>'+intf(G-T.achieved)+'</b>'
+              : 'é o <b>mínimo por dia</b> de leads orgânicos de hoje até <b>'+dl+'</b> p/ chegar a <b>'+intf(G)+'</b>';
+  var started=todayISO()>S;
+  var plan = T.over||T.done ? '' : (!started ? '<div class="lg-status near">🗓️ A meta começa em <b>'+fmtBR(S)+'</b> — ritmo planejado de <b>'+intf(Math.round(G/T.totalDays))+'</b> leads orgânicos por dia.</div>'
+    : (T.ahead>=0
+      ? '<div class="lg-status ok">✅ <b>Dentro do planejado</b> — até ontem foram <b>'+intf(T.before)+'</b> leads orgânicos, <b>'+intf(Math.round(T.ahead))+' acima</b> do ritmo ideal ('+intf(Math.round(T.idealBefore))+').</div>'
+      : (-T.ahead<=nearTol
+        ? '<div class="lg-status near">🟡 <b>No limite do planejado</b> — até ontem foram <b>'+intf(T.before)+'</b> leads orgânicos, só <b>'+intf(Math.round(-T.ahead))+'</b> abaixo do ritmo ideal ('+intf(Math.round(T.idealBefore))+').</div>'
+        : '<div class="lg-status bad">⚠️ <b>Atrás do planejado</b> — até ontem foram <b>'+intf(T.before)+'</b> leads orgânicos, faltam <b>'+intf(Math.round(-T.ahead))+'</b> p/ o ritmo ideal ('+intf(Math.round(T.idealBefore))+'). Por isso o mínimo/dia subiu.</div>')));
+  var today = T.over||T.done||!started ? '' : '<div class="lg-today"><span>Hoje até agora: <b>'+intf(T.today)+'</b> de <b>'+intf(Math.ceil(T.reqToday))+'</b></span>'
+      +'<div class="gb-track xs"><span class="gb-fill" style="width:'+(clamp(dv(T.today,T.reqToday))*100).toFixed(1)+'%;background:'+OC+'"></span></div><small>dia em andamento · atualiza sozinho</small></div>';
+  var days=T.rows.slice().reverse();
+  var tbl='<details class="lg-days"><summary>📅 Ver dia a dia (tabela)</summary><div class="table-scroll"><table class="tbl lg-tbl"><thead><tr><th>Dia</th><th class="num">Orgânicos</th><th class="num">Mínimo do dia</th><th class="num">Saldo</th><th class="num">Acumulado</th><th class="num">% da meta</th></tr></thead><tbody>'
+      +days.map(function(r){ var diff=r.got-r.reqC, ac=r.cumBefore+r.got;
+        return '<tr'+(r.partial?' class="lg-part"':'')+'><td>'+fmtBR(r.date)+(r.partial?' <small>hoje</small>':'')+'</td><td class="num"><b>'+intf(r.got)+'</b></td><td class="num">'+intf(r.reqC)+'</td>'
+          +'<td class="num">'+(r.partial?'<small style="color:var(--muted2)">em andamento</small>':'<b class="'+(r.ok?'g-ok':'g-bad')+'">'+(diff>=0?'+':'')+intf(diff)+'</b>')+'</td><td class="num">'+intf(ac)+'</td><td class="num">'+pct(dv(ac,G)*100)+'</td></tr>'; }).join('')
+      +'</tbody></table></div></details>';
+  var html='<div class="card goalcard lgcard"><div class="card-h">🎯 Meta geral de leads orgânicos <span class="hint">'+intf(G)+' leads orgânicos (utm_medium não pago) de '+fmtBR(S)+' até '+dl+' · o mínimo/dia se reajusta sozinho a cada dia · base completa</span></div>'
+    +'<div class="goal-grid"><div class="goal-hero'+heroCls+'"><div class="gh-val">'+heroVal+'</div><div class="gh-lab">'+heroLab+'</div></div>'
+    +'<div class="goal-side"><div class="goal-bar">'+lgBar(T,OC)+'<div class="gb-legend"><span>Captados <b>'+intf(T.achieved)+'</b> ('+pct(pctDone*100)+')</span><span class="gb-ideal-l">▏ritmo ideal até ontem</span><span>Meta <b>'+intf(G)+'</b></span></div></div>'
+    +'<div class="goal-chips lg-chips"><div class="gchip"><div class="gc-v">'+intf(Math.max(0,G-T.achieved))+'</div><div class="gc-l">faltam</div></div>'
+    +'<div class="gchip"><div class="gc-v">'+intf(T.daysLeft)+'</div><div class="gc-l">dias restantes</div></div>'
+    +'<div class="gchip"><div class="gc-v">'+intf(Math.round(T.pace))+'</div><div class="gc-l">ritmo 7 dias /dia</div></div>'
+    +'<div class="gchip"><div class="gc-v '+(T.projected>=G?'g-ok':'g-bad')+'">'+intf(Math.round(T.projected))+'</div><div class="gc-l">projeção em '+dl+'</div></div></div>'
+    +'</div></div>'+plan+today
+    +'<div class="lg-sub-h">Leads orgânicos por dia × mínimo do dia <span class="hint">'+intf(T.okDays)+' de '+intf(T.nDays)+' dias fechados bateram o mínimo · passe o mouse nas barras</span></div><div id="lgChart"></div>'
+    +tbl+'</div>';
+  return {html:html, after:function(){ lgChart('lgChart',T,map,{},{single:'Orgânicos',color:OC}); }};
+}
 function leadGoalCard(){
   if(!lgOn()) return null;
+  if(lgOrganic()) return organicGoalCard();
   var LG=D.leadGoal, G=+LG.total, E=LG.date, S=lgStart(), sg=+LG.google||0, sm=+LG.meta||0, dl=fmtBR(E);
   var M=lgTrafficMaps(), T=lgTrack(M.total,G,S,E), TG=lgTrack(M.google,G*sg,S,E), TM=lgTrack(M.meta,G*sm,S,E);
   var pctDone=clamp(T.achieved/G);
@@ -952,8 +1029,15 @@ var SEGINFO={
   manychat:{dot:'#5b8def', rule:'utm_source manychat'},
   youtube:{dot:'#ff5a5a', rule:'utm_source youtube · descrição + chat da live'},
   alunos:{dot:'#5eead4', rule:'tráfego p/ a página de alunos + utm alunos'},
-  antigos:{dot:'#25d366', rule:'utm_source whatsapp · grupos'}
+  antigos:{dot:'#25d366', rule:'utm_source whatsapp · grupos'},
+  // L23 (metas do João, 01/12): bio e stories separados + Wladir + Indicação Prosperus
+  igbio:{dot:'#e46aa7', rule:'utm_source instagram · utm_term bio'},
+  igstories:{dot:'#c084fc', rule:'utm_source instagram · utm_term stories'},
+  wladir:{dot:'#fb923c', rule:'utm_source instagram-wladir'},
+  prosperus:{dot:'#facc15', rule:'utm_source indicaprosperus'}
 };
+if(SEGINFO.antigos) SEGINFO.antigos.rule='utm_source whatsapp · disparos de API e grupos';
+if(SEGINFO.alunos) SEGINFO.alunos.rule='utm alunos + tráfego p/ a página de alunos';
 function segGoalsCard(){
   var SG=arr(D.segGoals); if(!SG.length||!lgOn()) return '';
   var S=lgStart(), E=D.leadGoal.date, dl=fmtBR(E), maps={}, antAds=0, tISO=todayISO();
@@ -984,7 +1068,13 @@ function segGoalsCard(){
   arr(D.channelSub).forEach(function(c){ if(c.label==='Instagram') arr(c.subs).forEach(function(s){ if(s.label==='direct') igDirect=+s.n||0; }); });
   arr(D.channels).forEach(function(c){ if(/^Instagram · /.test(c.label)) wl+=+c.n||0; });
   var igOut=[]; if(!hasDirect && igDirect) igOut.push('direct ('+intf(igDirect)+')'); if(wl) igOut.push('Instagram · Wladir ('+intf(wl)+')');
-  var notes='<div class="seg-notes">'
+  var isL23Segs=SG.some(function(g){ return g.key==='igbio'; });
+  var notes= isL23Segs ? '<div class="seg-notes">'
+    +'<span>📌 <b>IG link na Bio</b> e <b>IG Stories</b> = perfil principal (utm_source instagram) separados pelo utm_term; o perfil do <b>Wladir</b> tem meta própria.</span>'
+    +'<span>📌 <b>Alunos inscritos</b> = utm alunos + tráfego (Meta/Google) que caiu na página de alunos (mesma regra do L22).</span>'
+    +'<span>📌 <b>Leads antigos</b> = utm whatsapp (disparos de API e grupos)'+(antAds?' — os <b>'+intf(antAds)+'</b> leads de tráfego p/ a página de leads antigos não entram aqui':'')+'.</span>'
+    +'<span>📌 A soma das metas por segmento dá <b>'+intf(SG.reduce(function(s,g){return s+(+g.goal||0);},0))+'</b> = meta geral de leads orgânicos.</span></div>'
+  : '<div class="seg-notes">'
     +'<span>📌 <b>Instagram</b> conta só stories + link na bio do perfil principal'+(hasDirect?'; o <b>direct</b> tem meta própria (Instagram Direct)':'')+(igOut.length?' — fica fora: '+igOut.join(' e '):'')+'.</span>'
     +'<span>📌 <b>Alunos</b> = tráfego (Meta/Google) que caiu na página de alunos + utm alunos.</span>'
     +'<span>📌 <b>Leads antigos</b> = só utm whatsapp (combinado com o time)'+(antAds?' — os <b>'+intf(antAds)+'</b> leads de tráfego p/ a página de leads antigos não entram aqui':'')+'.</span></div>';
@@ -1631,7 +1721,7 @@ function mountQualidade(){
 }
 function renderAll(){ var rng=rangeFor(period), a=aggDaily(rng), p=aggDaily(prevRange(rng)), days=daysInRange(rng);
   renderKpiCol(a,p); renderChartLeads(days); renderChartInvest(days); renderHotCold(hotColdByDate(rng)); renderDaily(rng); renderTree(rng); mountQualidade();
-  var hc=el('hotColdCard'); if(hc) hc.style.display=(funKey==='l21'||/^l22/.test(funKey))?'':'none'; }
+  var hc=el('hotColdCard'); if(hc) hc.style.display=(funKey==='l21'||/^l2[23]/.test(funKey))?'':'none'; }
 var TABS=['funil','micro','v2','pages','leads','perfil','acomp','qualidade','aquec','engaje'];
 /* ---- Aquecimento (L21) · dados via MCP do Meta Ads (snapshot em aquecimento.js) ---- */
 /* Aquecimento do L22 — 2 campanhas (Contagem regressiva + Aquecimento) via MCP do Meta (window.AQUECIMENTO_L22). */

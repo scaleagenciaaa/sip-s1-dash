@@ -42,6 +42,7 @@ $FUNNELS = @(
     # 11/11: SIP-L22-2 virou funil proprio (l22b) -> aqui so a tag SIP-L22. O gasto das campanhas
     # compartilhadas e dividido por dia x canal pela fatia de leads pagos de cada tag (splitFamily/splitFrom).
     tagMust='^SIP-L22$'
+    dateTo='2026-11-30'   # 01/12: L22 encerrado; campanhas religadas contam p/ o SIP-L23 (l23)
     splitFamily='^SIP-L22(-\d+)?$'; splitFrom='2026-11-09'
     # aquecimento/contagem regressiva (etapa E3-AQC) NAO e captacao: fora do gasto/CPL (03/11). Ficam na aba Aquecimento.
     campExclude='\|\s*E3-AQC\s*\|'
@@ -66,6 +67,7 @@ $FUNNELS = @(
     queriesId='17xTn-w1F3gaJqrgrQjPLqZi2Nt4x1-i0_AUhs2hz7Cc'; metaGid='203'; googleGid='204';   # 18/11: planilha "Extrator" (abas SIP-L22 | META / SIP-L22 | GOOGLE); antes 1C0_WLRrdHDA gid 0/1609119011
     leadsId='1xrHSoS1bg5O8VL22AFv1FY2xuWHnpHrsY_R3lzXhJ70';   leadsGid='1446265479'
     tagMust='^SIP-L22-2$'
+    dateTo='2026-11-30'   # 01/12: L22 encerrado; campanhas religadas contam p/ o SIP-L23 (l23)
     dateFrom='2026-11-09'
     splitFamily='^SIP-L22(-\d+)?$'; splitFrom='2026-11-09'
     campExclude='\|\s*E3-AQC\s*\|'
@@ -76,6 +78,7 @@ $FUNNELS = @(
     queriesId='17xTn-w1F3gaJqrgrQjPLqZi2Nt4x1-i0_AUhs2hz7Cc'; metaGid='203'; googleGid='204';   # 18/11: planilha "Extrator" (abas SIP-L22 | META / SIP-L22 | GOOGLE); antes 1C0_WLRrdHDA gid 0/1609119011
     leadsId='1xrHSoS1bg5O8VL22AFv1FY2xuWHnpHrsY_R3lzXhJ70';   leadsGid='1446265479'
     tagMust='^SIP-L22-3$'
+    dateTo='2026-11-30'   # 01/12: L22 encerrado; campanhas religadas contam p/ o SIP-L23 (l23)
     dateFrom='2026-11-16'
     splitFamily='^SIP-L22(-\d+)?$'; splitFrom='2026-11-09'
     campExclude='\|\s*E3-AQC\s*\|'
@@ -86,10 +89,36 @@ $FUNNELS = @(
     queriesId='17xTn-w1F3gaJqrgrQjPLqZi2Nt4x1-i0_AUhs2hz7Cc'; metaGid='203'; googleGid='204';
     leadsId='1xrHSoS1bg5O8VL22AFv1FY2xuWHnpHrsY_R3lzXhJ70';   leadsGid='1446265479'
     tagMust='^SIP-L22-4$'
+    dateTo='2026-11-30'   # 01/12: L22 encerrado; campanhas religadas contam p/ o SIP-L23 (l23)
     dateFrom='2026-11-23'
     splitFamily='^SIP-L22(-\d+)?$'; splitFrom='2026-11-09'
     campExclude='\|\s*E3-AQC\s*\|'
     goalSpend=25000; goalDate='2026-11-30' }   # 30/11: meta do L22-4 corrigida p/ R$ 25 mil (era 30 mil)
+  # 01/12/2026: SIP-L23 (lancamento novo). Queries = as MESMAS do L22 (campanhas do L22 religadas, nome segue
+  # "SIP-L22" nas queries); leads = planilha NOVA do L23 (tag SIP-L23). Gasto a partir de 01/12 (o L22 para em 30/11).
+  # Metas (thread do Joao Kobayashi): R$ 500 mil ate 10/01/2027 - 80% Google / 20% Meta - 70% quente / 30% frio em
+  # cada plataforma - 50 mil leads ORGANICOS de 02/12 a 10/01 + metas por segmento (regras em SegKeys).
+  [ordered]@{ key='l23'; label='SIP-L23';
+    queriesId='17xTn-w1F3gaJqrgrQjPLqZi2Nt4x1-i0_AUhs2hz7Cc'; metaGid='203'; googleGid='204';
+    leadsId='1yL1JDjT6Ijt4pdS9HdeX9cqCuibkAYbHu7C-Glr3z6Y';   leadsGid='339410385'
+    tagMust='^SIP-L23$'
+    dateFrom='2026-12-01'
+    campExclude='\|\s*E3-AQC\s*\|'
+    goalSpend=500000; goalDate='2027-01-10'
+    goalSplit=@{ google=0.80; meta=0.20 }
+    goalTemp=@{ quente=0.70; frio=0.30 }     # dentro de CADA plataforma (campanha QUENTE/RMKT = quente; resto = frio)
+    leadGoal=@{ total=50000; date='2027-01-10'; start='2026-12-02'; kind='organic' }   # meta geral = leads organicos (utm_medium nao pago)
+    segGoals=@(
+      [ordered]@{ key='igbio';     label='IG link na Bio';   goal=18000 }
+      [ordered]@{ key='igstories'; label='IG Stories';       goal=9600 }
+      [ordered]@{ key='manychat';  label='ManyChat';         goal=5000 }
+      [ordered]@{ key='youtube';   label='YouTube';          goal=4000 }
+      [ordered]@{ key='wladir';    label='Instagram Wladir'; goal=1000 }
+      [ordered]@{ key='igdirect';  label='IG Direct';        goal=400 }
+      [ordered]@{ key='antigos';   label='Leads antigos';    goal=10000 }
+      [ordered]@{ key='prosperus'; label=('Indica'+[char]0xE7+[char]0xE3+'o Prosperus'); goal=1000 }
+      [ordered]@{ key='alunos';    label='Alunos inscritos'; goal=1000 }
+    ) }
 )
 # teste local: -Only l22b,l22c roda so esses funis (o workflow chama sem -Only = todos)
 if($Only){ $onlyKeys=@($Only -split ',' | ForEach-Object { $_.Trim() }); $FUNNELS=@($FUNNELS | Where-Object { $onlyKeys -contains $_.key }) }
@@ -229,6 +258,11 @@ function SegKeys($src,$term,$page){ $s=Deaccent $src; $t=Deaccent $term; $p=Deac
   if($s -eq 'alunos' -or ($isAd -and $p -match 'alunos')){ $k+='alunos' }
   if($s -eq 'whatsapp' -or $s -eq 'wpp'){ $k+='antigos' }
   if($isAd -and $p -match 'leads-?antigos'){ $k+='_antigosAds' }
+  # L23 (01/12/2026, metas do Joao): bio e stories com meta SEPARADA, Instagram Wladir e Indicacao Prosperus
+  if($s -eq 'instagram' -and $t -eq 'bio'){ $k+='igbio' }
+  if($s -eq 'instagram' -and $t -eq 'stories'){ $k+='igstories' }
+  if($s -like 'instagram-wladir*'){ $k+='wladir' }
+  if($s -like 'indicaprosperus*' -or $s -like 'indica-prosperus*'){ $k+='prosperus' }
   return ,$k }
 function BumpSub($h,$a,$b){ if($null -eq $b -or $b -eq ''){return}; if(-not $h.ContainsKey($a)){ $h[$a]=@{} }; Bump $h[$a] $b }
 function SubArr($h){ $out=@(); foreach($k in $h.Keys){ $out+=[pscustomobject]@{label=[string]$k; subs=(DistArr $h[$k])} }; return ,@($out) }
@@ -468,6 +502,14 @@ function Build-Funnel($cfg){
     $qd  = @($qd  | Where-Object { $_.Count -gt $Q_DAY -and (Norm $_[$Q_DAY]) -ge $dateFrom })
     $qgd = @($qgd | Where-Object { $G_DAY -ge 0 -and $_.Count -gt $G_DAY -and (Norm $_[$G_DAY]) -ge $dateFrom })
     Write-Host ("  [$name] queries a partir de {0}: {1} linha(s) Meta, {2} linha(s) Google" -f $dateFrom,$qd.Count,$qgd.Count)
+  }
+  # ---- fim de funil (dateTo): linhas de anuncio DEPOIS de dateTo saem (01/12: L22 encerrou em 30/11; as MESMAS
+  #      campanhas foram religadas p/ o SIP-L23, que tem outra planilha de leads -> sem isso o gasto contaria 2x) ----
+  $dateTo = if($cfg.Contains('dateTo') -and $cfg.dateTo){ [string]$cfg.dateTo } else { '' }
+  if($dateTo -ne ''){
+    $qd  = @($qd  | Where-Object { $_.Count -gt $Q_DAY -and (Norm $_[$Q_DAY]) -le $dateTo })
+    $qgd = @($qgd | Where-Object { $G_DAY -ge 0 -and $_.Count -gt $G_DAY -and (Norm $_[$G_DAY]) -le $dateTo })
+    Write-Host ("  [$name] queries ate {0}: {1} linha(s) Meta, {2} linha(s) Google" -f $dateTo,$qd.Count,$qgd.Count)
   }
 
   # ---- DIVISAO DO GASTO ENTRE TAGS IRMAS (splitFamily + splitFrom; add 11/11 p/ SIP-L22 x SIP-L22-2; 16/11 + L22-3) ----
@@ -821,6 +863,7 @@ function Build-Funnel($cfg){
     taxMultiplier=$TAX; taxGoogle=$TAXG
     goal=[pscustomobject]@{ spend=[double]$cfg.goalSpend; date=[string]$cfg.goalDate }
     goalSplit=$(if($cfg.Contains('goalSplit') -and $cfg.goalSplit){ [pscustomobject]$cfg.goalSplit }else{ $null })
+    goalTemp=$(if($cfg.Contains('goalTemp') -and $cfg.goalTemp){ [pscustomobject]$cfg.goalTemp }else{ $null })
     faseGoals=$(if($cfg.Contains('faseGoals') -and $cfg.faseGoals){ [pscustomobject]$cfg.faseGoals }else{ [pscustomobject]@{} })
     dateMin=$(if($dates.Count){$dates[0]}else{''}); dateMax=$(if($dates.Count){$dates[-1]}else{''})
     leadDateMin=$(if($leadDates.Count){$leadDates[0]}else{''}); leadDateMax=$(if($leadDates.Count){$leadDates[-1]}else{''})

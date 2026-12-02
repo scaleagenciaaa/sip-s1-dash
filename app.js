@@ -854,24 +854,24 @@ function mountGoal(){
 // Trilha diária de uma meta de VOLUME. map = {data: leads do dia}, G = meta, S = início, E = prazo.
 // "mínimo do dia" = (meta − acumulado ANTES do dia) / dias restantes (incl. o dia): se um dia fica abaixo,
 // o mínimo dos dias seguintes sobe sozinho; se fica acima, desce. Hoje = dia em andamento (parcial).
-function lgTrack(map, G, S, E){
+function lgTrack(map, G, S, E, plan){   // plan (opcional) = curva: {day(d)=meta do dia, cum(d)=meta acumulada ate o fim de d}
   var tISO=todayISO(), keys=Object.keys(map||{}).filter(isDate).sort();
   var lastData=keys.length?keys[keys.length-1]:tISO, top=tISO>lastData?tISO:lastData, endIt=top<E?top:E;
   var cum=0; keys.forEach(function(d){ if(d<S) cum+=+map[d]||0; });           // leads antes do início também contam
   var rows=[];
   for(var d=S; d<=endIt; d=addDays(d,1)){
-    var got=+map[d]||0, req=Math.max(0,(G-cum)/(daysBetween(d,E)+1));
+    var got=+map[d]||0, req=plan?plan.day(d):Math.max(0,(G-cum)/(daysBetween(d,E)+1));
     rows.push({date:d, got:got, req:req, reqC:Math.ceil(req), cumBefore:cum, partial:d===tISO, ok:got>=Math.ceil(req)});
     cum+=got;
   }
   var before=0, achieved=0; keys.forEach(function(d){ if(d>E) return; achieved+=+map[d]||0; if(d<tISO) before+=+map[d]||0; });
   var totalDays=Math.max(1,daysBetween(S,E)+1), over=tISO>E, daysLeft=over?0:daysBetween(tISO<S?S:tISO,E)+1;   // meta que ainda não começou: dias a partir do início
   var elapsed=Math.max(0,Math.min(totalDays,daysBetween(S,tISO)));           // dias COMPLETOS desde o início (até ontem)
-  var idealBefore=G*elapsed/totalDays;
+  var idealBefore=plan?plan.cum(addDays(tISO,-1)):G*elapsed/totalDays;
   var full=rows.filter(function(r){ return r.date<tISO; }), last7=full.slice(-7);
   var pace=last7.length? last7.reduce(function(s,r){return s+r.got;},0)/last7.length : 0;
   return {G:G,S:S,E:E,rows:rows,achieved:achieved,before:before,today:+(map||{})[tISO]||0,daysLeft:daysLeft,
-    reqToday:over?0:Math.max(0,(G-before)/daysLeft), idealBefore:idealBefore, ahead:before-idealBefore, pace:pace,
+    reqToday:over?0:(plan?plan.day(tISO<S?S:tISO):Math.max(0,(G-before)/daysLeft)), idealBefore:idealBefore, plan:plan||null, ahead:before-idealBefore, pace:pace,
     projected:before+pace*daysLeft, done:achieved>=G, over:over, totalDays:totalDays, elapsed:elapsed,
     okDays:full.filter(function(r){return r.ok;}).length, nDays:full.length};
 }
@@ -897,7 +897,7 @@ function lgStatusChip(T){
   if(T.over) return '<span class="lg-chip bad">prazo encerrado</span>';
   return T.ahead>=0 ? '<span class="lg-chip ok">no plano · +'+intf(Math.round(T.ahead))+'</span>'
                     : '<span class="lg-chip bad">atrás · −'+intf(Math.round(-T.ahead))+'</span>'; }
-function lgBar(T,color,cls){ var p=clamp(T.G>0?T.achieved/T.G:0), ideal=clamp(T.elapsed/T.totalDays);
+function lgBar(T,color,cls){ var p=clamp(T.G>0?T.achieved/T.G:0), ideal=clamp(T.plan?dv(T.idealBefore,T.G):T.elapsed/T.totalDays);
   return '<div class="gb-track '+(cls||'')+'"><span class="gb-fill" style="width:'+(p*100).toFixed(1)+'%'+(color?';background:'+color:'')+'"></span>'
     +(ideal>0&&ideal<1?'<span class="gb-ideal" style="left:'+(ideal*100).toFixed(1)+'%" title="ritmo ideal até ontem: '+intf(Math.round(T.idealBefore))+'"></span>':'')+'</div>'; }
 function lgChRow(name,color,T){ var p=clamp(T.G>0?T.achieved/T.G:0);
@@ -925,58 +925,124 @@ function lgChart(elId, T, mapG, mapM, opt){
   });
   var path=''; rows.forEach(function(r,i){ var x0=(pl+gw*i).toFixed(1), x1=(pl+gw*(i+1)).toFixed(1), yy=y(r.req).toFixed(1); path+=(i?' L':'M')+x0+' '+yy+' L'+x1+' '+yy; });
   s+='<path d="'+path+'" fill="none" stroke="#f5b041" stroke-width="2" stroke-dasharray="6 3"/>';
-  var lr=rows[rows.length-1]; s+='<text x="'+(W-pr)+'" y="'+(y(lr.req)-6).toFixed(1)+'" text-anchor="end" fill="#f5b041" font-size="10.5" font-weight="700">mín. '+intf(lr.reqC)+'/dia</text>';
+  var lr=rows[rows.length-1]; s+='<text x="'+(W-pr)+'" y="'+(y(lr.req)-6).toFixed(1)+'" text-anchor="end" fill="#f5b041" font-size="10.5" font-weight="700">'+(opt.reqLbl||'mín.')+' '+intf(lr.reqC)+'/dia</text>';
   xticks(rows).forEach(function(i){ s+='<text x="'+(pl+gw*i+gw/2).toFixed(1)+'" y="'+(H-6)+'" text-anchor="middle" fill="#586a8c" font-size="9">'+fmtBR(rows[i].date)+'</text>'; });
   s+=hitRects(rows,pl,gw,pt,ph)+'</svg>';
   el(elId).innerHTML='<div class="chart">'+s+'</div><div class="chart-legend wrap">'
-    +(opt.single ? '<span><span class="dot" style="background:'+cG+'"></span>'+esc(opt.single)+'</span>'
+    +(opt.single ? '<span><span class="dot" style="background:'+cG+'"></span>'+esc(opt.single)+'</span>'+(opt.second?'<span><span class="dot" style="background:'+COL.cy+'"></span>'+esc(opt.second)+'</span>':'')
                  : '<span><span class="dot" style="background:'+COL.vi+'"></span>Google</span><span><span class="dot" style="background:'+COL.cy+'"></span>Meta</span>')
-    +'<span><span class="ln" style="background:#f5b041"></span>mínimo do dia p/ a meta</span>'
-    +'<span><span class="dot" style="background:#34d399;border-radius:50%"></span>bateu o mínimo</span><span><span class="dot" style="background:#f2637e;border-radius:50%"></span>abaixo</span><span><span class="dot" style="border:1.3px solid #8093b3;border-radius:50%;background:none"></span>hoje (parcial)</span></div>';
+    +'<span><span class="ln" style="background:#f5b041"></span>'+(opt.reqLeg||'mínimo do dia p/ a meta')+'</span>'
+    +'<span><span class="dot" style="background:#34d399;border-radius:50%"></span>'+(opt.reqLbl?'bateu a meta':'bateu o mínimo')+'</span><span><span class="dot" style="background:#f2637e;border-radius:50%"></span>abaixo</span><span><span class="dot" style="border:1.3px solid #8093b3;border-radius:50%;background:none"></span>hoje (parcial)</span></div>';
   bindHits(elId, rows, function(r){ var g=+mapG[r.date]||0, m=+mapM[r.date]||0, diff=r.got-r.reqC;
     return '<div class="tt-d">'+fmtBR(r.date)+(r.partial?' · hoje (parcial)':'')+'</div>'
       +(opt.single ? '<div class="tt-r"><span style="color:'+cG+'">'+esc(opt.single)+'</span><b>'+intf(r.got)+'</b></div>'
         : '<div class="tt-r"><span style="color:'+COL.vi2+'">Google</span><b>'+intf(g)+'</b></div>'
           +'<div class="tt-r"><span style="color:'+COL.cy+'">Meta</span><b>'+intf(m)+'</b></div>'
           +'<div class="tt-r"><span>Total tráfego</span><b>'+intf(r.got)+'</b></div>')
-      +'<div class="tt-r"><span style="color:#f5b041">Mínimo do dia</span><b>'+intf(r.reqC)+'</b></div>'
+      +(opt.extra?opt.extra(r):'')+'<div class="tt-r"><span style="color:#f5b041">'+(opt.reqTT||'Mínimo do dia')+'</span><b>'+intf(r.reqC)+'</b></div>'
       +'<div class="tt-sub">'+(r.partial?'dia em andamento':(r.ok?'<b class="g-ok">✓ bateu (+'+intf(diff)+')</b>':'<b class="g-bad">✗ abaixo ('+intf(diff)+')</b>'))+' · acumulado <b>'+intf(r.cumBefore+r.got)+'</b> ('+pct(dv(r.cumBefore+r.got,T.G)*100)+')</div>'; });
 }
-/* meta geral de leads ORGÂNICOS (L23: 50 mil de 02/12 a 10/01) — mesma lógica de mínimo/dia da meta de tráfego */
+/* meta geral de leads ORGÂNICOS (L23: 50 mil de 02/12 a 10/01). Desde 02/12: curva SEMANAL do João (leadGoal.weeks)
+   = meta do dia é o pace da semana (570, 860, 1.140…) e o "ideal" é o acumulado da curva; + vendas MPI do TikTok
+   (orgânico) contam como lead orgânico (D.tiktokDaily). Sem weeks, cai no mínimo/dia que se reajusta. */
+function lgWeeks(){ var LG=D.leadGoal||{}; return arr(LG.weeks).filter(function(w){ return w&&isDate(w.from)&&isDate(w.to); }); }
+function lgWeekOf(d){ var W=lgWeeks(); for(var i=0;i<W.length;i++){ if(d>=W[i].from&&d<=W[i].to) return W[i]; } return null; }
+function lgCurve(){ var W=lgWeeks(); if(!W.length) return null;
+  return { day:function(d){ var w=lgWeekOf(d); return w?(+w.perDay||0):0; },
+           cum:function(d){ var c=0; W.forEach(function(w){ var tot=+w.total||0; if(d>=w.to) c+=tot;
+             else if(d>=w.from) c+=tot*(daysBetween(w.from,d)+1)/(daysBetween(w.from,w.to)+1); }); return c; } }; }
+function tkMap(){ var o={}; arr(D.tiktokDaily).forEach(function(r){ if(isDate(r.date)) o[r.date]=+r.n||0; }); return o; }
+function tkOn(){ var g=D.tiktokGoal; return !!(g && +g.perDay>0 && isDate(g.start) && isDate(g.end)); }
 function organicGoalCard(){
-  var LG=D.leadGoal, G=+LG.total, E=LG.date, S=lgStart(), dl=fmtBR(E), OC=COL.good;
-  var map=lgOrganicMap(), T=lgTrack(map,G,S,E), pctDone=clamp(T.achieved/G), nearTol=Math.max(1,T.idealBefore*0.01);
+  var LG=D.leadGoal, G=+LG.total, E=LG.date, S=lgStart(), dl=fmtBR(E), OC=COL.good, plan=lgCurve(), tISO=todayISO();
+  var orgM=lgOrganicMap(), tk=tkOn()?tkMap():{}, map={};
+  // so conta a partir do inicio da meta (02/12) — igual a curva semanal
+  Object.keys(orgM).forEach(function(d){ if(d>=S) map[d]=(map[d]||0)+orgM[d]; });
+  Object.keys(tk).forEach(function(d){ if(d>=S) map[d]=(map[d]||0)+tk[d]; });
+  var T=lgTrack(map,G,S,E,plan), pctDone=clamp(T.achieved/G), nearTol=Math.max(1,T.idealBefore*0.01);
+  var tkTot=0; Object.keys(tk).forEach(function(d){ if(d>=S&&d<=E) tkTot+=tk[d]; });
+  var wNow=plan?lgWeekOf(tISO<S?S:tISO):null, unit=plan?'meta do dia':'mínimo por dia';
   var heroCls = T.done?' okdone':(T.over||-T.ahead>nearTol?' behind':'');
   var heroVal = T.done?'Meta batida 🎉':T.over?'Prazo encerrado':intf(Math.ceil(T.reqToday))+'<span class="gh-u">leads/dia</span>';
   var heroLab = T.done?'já são <b>'+intf(T.achieved)+'</b> leads orgânicos'
               : T.over?'o prazo de '+dl+' passou · faltaram <b>'+intf(G-T.achieved)+'</b>'
+              : plan ? 'é a <b>meta de hoje</b> pela curva semanal'+(wNow?' — <b>semana '+wNow.n+'</b> ('+fmtBR(wNow.from)+' a '+fmtBR(wNow.to)+(wNow.note?', '+esc(wNow.note):'')+')':'')+' · total <b>'+intf(G)+'</b> até '+dl
               : 'é o <b>mínimo por dia</b> de leads orgânicos de hoje até <b>'+dl+'</b> p/ chegar a <b>'+intf(G)+'</b>';
-  var started=todayISO()>S;
-  var plan = T.over||T.done ? '' : (!started ? '<div class="lg-status near">🗓️ A meta começa em <b>'+fmtBR(S)+'</b> — ritmo planejado de <b>'+intf(Math.round(G/T.totalDays))+'</b> leads orgânicos por dia.</div>'
+  var started=tISO>S, ref=plan?'pela curva semanal':'do ritmo ideal';
+  var plan_ = T.over||T.done ? '' : (!started ? '<div class="lg-status near">'+(tISO===S?'🚀 <b>Hoje é o 1º dia da meta</b>':'🗓️ A meta começa em <b>'+fmtBR(S)+'</b>')+(plan?' — semana 1 com <b>'+intf(plan.day(S))+'</b> leads orgânicos por dia.':' — ritmo planejado de <b>'+intf(Math.round(G/T.totalDays))+'</b> leads orgânicos por dia.')+'</div>'
     : (T.ahead>=0
-      ? '<div class="lg-status ok">✅ <b>Dentro do planejado</b> — até ontem foram <b>'+intf(T.before)+'</b> leads orgânicos, <b>'+intf(Math.round(T.ahead))+' acima</b> do ritmo ideal ('+intf(Math.round(T.idealBefore))+').</div>'
+      ? '<div class="lg-status ok">✅ <b>Dentro do planejado</b> — até ontem foram <b>'+intf(T.before)+'</b> leads orgânicos, <b>'+intf(Math.round(T.ahead))+' acima</b> '+ref+' ('+intf(Math.round(T.idealBefore))+').</div>'
       : (-T.ahead<=nearTol
-        ? '<div class="lg-status near">🟡 <b>No limite do planejado</b> — até ontem foram <b>'+intf(T.before)+'</b> leads orgânicos, só <b>'+intf(Math.round(-T.ahead))+'</b> abaixo do ritmo ideal ('+intf(Math.round(T.idealBefore))+').</div>'
-        : '<div class="lg-status bad">⚠️ <b>Atrás do planejado</b> — até ontem foram <b>'+intf(T.before)+'</b> leads orgânicos, faltam <b>'+intf(Math.round(-T.ahead))+'</b> p/ o ritmo ideal ('+intf(Math.round(T.idealBefore))+'). Por isso o mínimo/dia subiu.</div>')));
-  var today = T.over||T.done||!started ? '' : '<div class="lg-today"><span>Hoje até agora: <b>'+intf(T.today)+'</b> de <b>'+intf(Math.ceil(T.reqToday))+'</b></span>'
+        ? '<div class="lg-status near">🟡 <b>No limite do planejado</b> — até ontem foram <b>'+intf(T.before)+'</b> leads orgânicos, só <b>'+intf(Math.round(-T.ahead))+'</b> abaixo '+ref+' ('+intf(Math.round(T.idealBefore))+').</div>'
+        : '<div class="lg-status bad">⚠️ <b>Atrás do planejado</b> — até ontem foram <b>'+intf(T.before)+'</b> leads orgânicos, faltam <b>'+intf(Math.round(-T.ahead))+'</b> p/ alcançar o acumulado '+(plan?'da curva':'ideal')+' ('+intf(Math.round(T.idealBefore))+').'+(plan?'':' Por isso o mínimo/dia subiu.')+'</div>')));
+  var today = T.over||T.done||tISO<S ? '' : '<div class="lg-today"><span>Hoje até agora: <b>'+intf(T.today)+'</b> de <b>'+intf(Math.ceil(T.reqToday))+'</b>'+(tk[tISO]?' <small>(inclui '+intf(tk[tISO])+' venda(s) MPI TikTok)</small>':'')+'</span>'
       +'<div class="gb-track xs"><span class="gb-fill" style="width:'+(clamp(dv(T.today,T.reqToday))*100).toFixed(1)+'%;background:'+OC+'"></span></div><small>dia em andamento · atualiza sozinho</small></div>';
-  var days=T.rows.slice().reverse();
-  var tbl='<details class="lg-days"><summary>📅 Ver dia a dia (tabela)</summary><div class="table-scroll"><table class="tbl lg-tbl"><thead><tr><th>Dia</th><th class="num">Orgânicos</th><th class="num">Mínimo do dia</th><th class="num">Saldo</th><th class="num">Acumulado</th><th class="num">% da meta</th></tr></thead><tbody>'
+  // curva semanal: meta x realizado por semana
+  var weeksTbl='';
+  if(plan){ var acP=0, acR=0;
+    weeksTbl='<div class="lg-sub-h">📈 Curva semanal (pace da meta) <span class="hint">meta do dia = leads/dia da semana · semana atual em destaque · realizado = leads orgânicos + vendas MPI TikTok</span></div>'
+      +'<div class="table-scroll"><table class="tbl lg-tbl lg-weeks"><thead><tr><th>Semana</th><th>Período</th><th class="num">Leads/dia</th><th class="num">Meta da semana</th><th class="num">Realizado</th><th class="num">% da semana</th><th class="num">Acum. meta</th><th class="num">Acum. real</th><th class="num">% da meta</th><th>Status</th></tr></thead><tbody>'
+      +lgWeeks().map(function(w){ var got=0; Object.keys(map).forEach(function(d){ if(d>=w.from&&d<=w.to) got+=map[d]; });
+        acP+=+w.total||0; acR+=got; var cur=tISO>=w.from&&tISO<=w.to, fut=tISO<w.from, past=tISO>w.to;
+        var exp=cur?plan.cum(addDays(tISO,-1))-plan.cum(addDays(w.from,-1)):0;   // esperado da semana ate ontem
+        var st= fut?'<small style="color:var(--muted2)">a começar</small>'
+          : past?(got>=(+w.total||0)?'<b class="g-ok">✓ bateu</b>':'<b class="g-bad">✗ ficou '+intf(Math.round((+w.total||0)-got))+' abaixo</b>')
+          : (exp<=0?'<small style="color:var(--muted2)">em andamento</small>':((got-(tk[tISO]||0)-(orgM[tISO]||0))>=exp?'<b class="g-ok">no ritmo</b>':'<b class="g-bad">abaixo do ritmo</b>'));
+        return '<tr'+(cur?' class="lg-part"':'')+'><td><b>'+w.n+'</b>'+(cur?' <small>atual</small>':'')+'</td><td>'+fmtBR(w.from)+' a '+fmtBR(w.to)+(w.note?' <small>('+esc(w.note)+')</small>':'')+'</td>'
+          +'<td class="num">'+intf(+w.perDay||0)+'</td><td class="num">'+intf(+w.total||0)+'</td><td class="num"><b>'+(fut?'—':intf(got))+'</b></td><td class="num">'+(fut?'—':pct(dv(got,+w.total||0)*100))+'</td>'
+          +'<td class="num">'+intf(acP)+'</td><td class="num">'+(fut?'—':intf(acR))+'</td><td class="num">'+pct(dv(acP,G)*100)+'</td><td>'+st+'</td></tr>'; }).join('')
+      +'</tbody></table></div>';
+  }
+  var hasTk=tkOn(), days=T.rows.slice().reverse();
+  var tbl='<details class="lg-days"><summary>📅 Ver dia a dia (tabela)</summary><div class="table-scroll"><table class="tbl lg-tbl"><thead><tr><th>Dia</th>'+(hasTk?'<th class="num">Leads orgânicos</th><th class="num">Vendas MPI TikTok</th>':'')+'<th class="num">'+(hasTk?'Total':'Orgânicos')+'</th><th class="num">'+(plan?'Meta do dia':'Mínimo do dia')+'</th><th class="num">Saldo</th><th class="num">Acumulado</th><th class="num">% da meta</th></tr></thead><tbody>'
       +days.map(function(r){ var diff=r.got-r.reqC, ac=r.cumBefore+r.got;
-        return '<tr'+(r.partial?' class="lg-part"':'')+'><td>'+fmtBR(r.date)+(r.partial?' <small>hoje</small>':'')+'</td><td class="num"><b>'+intf(r.got)+'</b></td><td class="num">'+intf(r.reqC)+'</td>'
+        return '<tr'+(r.partial?' class="lg-part"':'')+'><td>'+fmtBR(r.date)+(r.partial?' <small>hoje</small>':'')+'</td>'+(hasTk?'<td class="num">'+intf(orgM[r.date]||0)+'</td><td class="num">'+intf(tk[r.date]||0)+'</td>':'')+'<td class="num"><b>'+intf(r.got)+'</b></td><td class="num">'+intf(r.reqC)+'</td>'
           +'<td class="num">'+(r.partial?'<small style="color:var(--muted2)">em andamento</small>':'<b class="'+(r.ok?'g-ok':'g-bad')+'">'+(diff>=0?'+':'')+intf(diff)+'</b>')+'</td><td class="num">'+intf(ac)+'</td><td class="num">'+pct(dv(ac,G)*100)+'</td></tr>'; }).join('')
       +'</tbody></table></div></details>';
-  var html='<div class="card goalcard lgcard"><div class="card-h">🎯 Meta geral de leads orgânicos <span class="hint">'+intf(G)+' leads orgânicos (utm_medium não pago) de '+fmtBR(S)+' até '+dl+' · o mínimo/dia se reajusta sozinho a cada dia · base completa</span></div>'
+  var html='<div class="card goalcard lgcard"><div class="card-h">🎯 Meta geral de leads orgânicos <span class="hint">'+intf(G)+' leads orgânicos (utm_medium não pago'+(hasTk?' + vendas MPI do TikTok':'')+') de '+fmtBR(S)+' até '+dl+(plan?' · meta do dia pela curva semanal':' · o mínimo/dia se reajusta sozinho a cada dia')+' · base completa</span></div>'
     +'<div class="goal-grid"><div class="goal-hero'+heroCls+'"><div class="gh-val">'+heroVal+'</div><div class="gh-lab">'+heroLab+'</div></div>'
-    +'<div class="goal-side"><div class="goal-bar">'+lgBar(T,OC)+'<div class="gb-legend"><span>Captados <b>'+intf(T.achieved)+'</b> ('+pct(pctDone*100)+')</span><span class="gb-ideal-l">▏ritmo ideal até ontem</span><span>Meta <b>'+intf(G)+'</b></span></div></div>'
+    +'<div class="goal-side"><div class="goal-bar">'+lgBar(T,OC)+'<div class="gb-legend"><span>Captados <b>'+intf(T.achieved)+'</b> ('+pct(pctDone*100)+')'+(hasTk&&tkTot?' · '+intf(tkTot)+' de vendas TikTok':'')+'</span><span class="gb-ideal-l">▏'+(plan?'curva até ontem':'ritmo ideal até ontem')+'</span><span>Meta <b>'+intf(G)+'</b></span></div></div>'
     +'<div class="goal-chips lg-chips"><div class="gchip"><div class="gc-v">'+intf(Math.max(0,G-T.achieved))+'</div><div class="gc-l">faltam</div></div>'
     +'<div class="gchip"><div class="gc-v">'+intf(T.daysLeft)+'</div><div class="gc-l">dias restantes</div></div>'
     +'<div class="gchip"><div class="gc-v">'+intf(Math.round(T.pace))+'</div><div class="gc-l">ritmo 7 dias /dia</div></div>'
     +'<div class="gchip"><div class="gc-v '+(T.projected>=G?'g-ok':'g-bad')+'">'+intf(Math.round(T.projected))+'</div><div class="gc-l">projeção em '+dl+'</div></div></div>'
-    +'</div></div>'+plan+today
-    +'<div class="lg-sub-h">Leads orgânicos por dia × mínimo do dia <span class="hint">'+intf(T.okDays)+' de '+intf(T.nDays)+' dias fechados bateram o mínimo · passe o mouse nas barras</span></div><div id="lgChart"></div>'
+    +'</div></div>'+plan_+today+weeksTbl
+    +'<div class="lg-sub-h">Leads orgânicos por dia × '+unit+' <span class="hint">'+intf(T.okDays)+' de '+intf(T.nDays)+' dias fechados bateram '+(plan?'a meta do dia':'o mínimo')+' · passe o mouse nas barras</span></div><div id="lgChart"></div>'
     +tbl+'</div>';
-  return {html:html, after:function(){ lgChart('lgChart',T,map,{},{single:'Orgânicos',color:OC}); }};
+  return {html:html, after:function(){ lgChart('lgChart',T,orgM,tk,{single:'Leads orgânicos',second:hasTk?'Vendas MPI TikTok':'',color:OC,
+    reqLbl:plan?'meta':'mín.', reqLeg:plan?'meta do dia (curva semanal)':'', reqTT:plan?'Meta do dia':'',
+    extra:hasTk?function(r){ return '<div class="tt-r"><span style="color:'+COL.cy+'">Vendas MPI TikTok</span><b>'+intf(tk[r.date]||0)+'</b></div><div class="tt-r"><span>Total</span><b>'+intf(r.got)+'</b></div>'; }:null}); }};
+}
+/* vendas do MPI vindas do TikTok orgânico (L23): meta fixa por dia (ex.: 25/dia) de tiktokGoal.start a .end */
+function tiktokCard(){
+  if(!tkOn()) return null;
+  var g=D.tiktokGoal, per=+g.perDay, S=g.start, E=g.end, tISO=todayISO(), map=tkMap(), C=COL.cy;
+  var nDaysAll=daysBetween(S,E)+1, T=lgTrack(map,per*nDaysAll,S,E,{day:function(){ return per; }, cum:function(d){ return d<S?0:per*(Math.min(daysBetween(S,d),nDaysAll-1)+1); }});
+  var started=tISO>=S, full=T.rows.filter(function(r){ return !r.partial; }), avg=full.length?full.reduce(function(s,r){return s+r.got;},0)/full.length:0;
+  var heroCls=!started?'':(T.today>=per?' okdone':''), noData=(g.ok===false);
+  var heroVal=!started?intf(per)+'<span class="gh-u">vendas/dia</span>':intf(T.today)+'<span class="gh-u">de '+intf(per)+' hoje</span>';
+  var heroLab=!started?'meta de vendas MPI do TikTok orgânico a partir de <b>'+fmtBR(S)+'</b>'
+    :'vendas do <b>MPI</b> com utm do <b>TikTok</b> hoje · meta <b>'+intf(per)+'/dia</b> até '+fmtBR(E)+' · cada venda conta como lead orgânico';
+  var st=!started||!full.length?'' : (T.ahead>=0
+    ? '<div class="lg-status ok">✅ <b>Na meta</b> — até ontem foram <b>'+intf(T.before)+'</b> vendas, <b>'+intf(Math.round(T.ahead))+' acima</b> do acumulado da meta ('+intf(Math.round(T.idealBefore))+').</div>'
+    : '<div class="lg-status bad">⚠️ <b>Abaixo da meta</b> — até ontem foram <b>'+intf(T.before)+'</b> vendas, faltam <b>'+intf(Math.round(-T.ahead))+'</b> p/ o acumulado da meta ('+intf(Math.round(T.idealBefore))+' = '+intf(per)+' × '+intf(full.length)+' dias).</div>');
+  var days=T.rows.slice().reverse();
+  var tbl='<details class="lg-days"><summary>📅 Ver dia a dia (tabela)</summary><div class="table-scroll"><table class="tbl lg-tbl"><thead><tr><th>Dia</th><th class="num">Vendas MPI TikTok</th><th class="num">Meta do dia</th><th class="num">Saldo</th><th class="num">Acumulado</th><th class="num">Acum. meta</th></tr></thead><tbody>'
+    +days.map(function(r){ var diff=r.got-per, ac=r.cumBefore+r.got;
+      return '<tr'+(r.partial?' class="lg-part"':'')+'><td>'+fmtBR(r.date)+(r.partial?' <small>hoje</small>':'')+'</td><td class="num"><b>'+intf(r.got)+'</b></td><td class="num">'+intf(per)+'</td>'
+        +'<td class="num">'+(r.partial?'<small style="color:var(--muted2)">em andamento</small>':'<b class="'+(r.ok?'g-ok':'g-bad')+'">'+(diff>=0?'+':'')+intf(diff)+'</b>')+'</td><td class="num">'+intf(ac)+'</td><td class="num">'+intf(per*(daysBetween(S,r.date)+1))+'</td></tr>'; }).join('')
+    +'</tbody></table></div></details>';
+  var html='<div class="card goalcard lgcard"><div class="card-h">🎵 Vendas MPI · TikTok orgânico <span class="hint">produto MPI com utm_source tiktok (planilha de vendas do MPI) · meta '+intf(per)+' vendas/dia de '+fmtBR(S)+' a '+fmtBR(E)+' · somam na meta geral de leads orgânicos</span></div>'
+    +(noData?'<div class="lg-status bad">⚠️ Não consegui ler a planilha de vendas nesta atualização — os números abaixo podem estar incompletos.</div>':'')
+    +'<div class="goal-grid"><div class="goal-hero'+heroCls+'"><div class="gh-val">'+heroVal+'</div><div class="gh-lab">'+heroLab+'</div></div>'
+    +'<div class="goal-side"><div class="goal-bar">'+(started?'<div class="gb-track"><span class="gb-fill" style="width:'+(clamp(dv(T.today,per))*100).toFixed(1)+'%;background:'+C+'"></span></div><div class="gb-legend"><span>Hoje <b>'+intf(T.today)+'</b> de '+intf(per)+'</span><span>dia em andamento · atualiza sozinho</span></div>':'')+'</div>'
+    +'<div class="goal-chips lg-chips"><div class="gchip"><div class="gc-v">'+intf(T.achieved)+'</div><div class="gc-l">vendas desde '+fmtBR(S)+'</div></div>'
+    +'<div class="gchip"><div class="gc-v '+(avg>=per?'g-ok':'g-bad')+'">'+(full.length?nf1.format(avg):'—')+'</div><div class="gc-l">média/dia (dias fechados)</div></div>'
+    +'<div class="gchip"><div class="gc-v">'+intf(T.okDays)+' de '+intf(T.nDays)+'</div><div class="gc-l">dias que bateram '+intf(per)+'</div></div>'
+    +'<div class="gchip"><div class="gc-v">'+intf(T.daysLeft)+'</div><div class="gc-l">dias restantes</div></div></div>'
+    +'</div></div>'+st
+    +'<div class="lg-sub-h">Vendas MPI TikTok por dia × meta de '+intf(per)+'/dia <span class="hint">passe o mouse nas barras</span></div><div id="tkChart"></div>'+tbl+'</div>';
+  return {html:html, after:function(){ lgChart('tkChart',T,map,{},{single:'Vendas MPI TikTok',color:C,reqLbl:'meta',reqLeg:'meta do dia ('+intf(per)+')',reqTT:'Meta do dia'}); }};
 }
 function leadGoalCard(){
   if(!lgOn()) return null;
@@ -1084,7 +1150,7 @@ function segGoalsCard(){
     +'<div class="table-scroll seg-tblwrap"><table class="tbl seg-tbl">'+head+'<tbody>'+body+'</tbody>'+foot+'</table></div>'+notes+'</div>';
 }
 function mountLeadGoals(){ var a=el('leadGoalWrap'), b=el('segGoalWrap'); if(!a||!b) return;
-  try{ var LGc=leadGoalCard(); a.innerHTML=LGc?LGc.html:''; if(LGc) LGc.after(); b.innerHTML=segGoalsCard(); }
+  try{ var LGc=leadGoalCard(), TKc=tiktokCard(); a.innerHTML=(LGc?LGc.html:'')+(TKc?TKc.html:''); if(LGc) LGc.after(); if(TKc) TKc.after(); b.innerHTML=segGoalsCard(); }
   catch(e){ a.innerHTML=''; b.innerHTML=''; if(window.console) console.error('metas de leads:',e); } }
 
 /* =================== CHROME =================== */

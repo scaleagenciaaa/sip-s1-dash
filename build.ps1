@@ -111,7 +111,18 @@ $FUNNELS = @(
     goalSpend=500000; goalDate='2027-01-10'
     goalSplit=@{ google=0.80; meta=0.20 }
     goalTemp=@{ quente=0.70; frio=0.30 }     # dentro de CADA plataforma (campanha QUENTE/RMKT = quente; resto = frio)
-    leadGoal=@{ total=50000; date='2027-01-10'; start='2026-12-02'; kind='organic' }   # meta geral = leads organicos (utm_medium nao pago)
+    leadGoal=@{ total=50000; date='2027-01-10'; start='2026-12-02'; kind='organic'    # meta geral = leads organicos (utm_medium nao pago)
+      # 02/12: curva semanal do Joao (pace) -> meta do dia = perDay da semana; ideal acumulado = soma das semanas
+      weeks=@(
+        [ordered]@{ n=1; from='2026-12-02'; to='2026-12-08'; perDay=570;  total=4000;  note='' }
+        [ordered]@{ n=2; from='2026-12-09'; to='2026-12-15'; perDay=860;  total=6000;  note='' }
+        [ordered]@{ n=3; from='2026-12-16'; to='2026-12-22'; perDay=1140; total=8000;  note='' }
+        [ordered]@{ n=4; from='2026-12-23'; to='2026-12-29'; perDay=930;  total=6500;  note='Natal' }
+        [ordered]@{ n=5; from='2026-12-30'; to='2027-01-05'; perDay=1640; total=11500; note='virada' }
+        [ordered]@{ n=6; from='2027-01-06'; to='2027-01-10'; perDay=2800; total=14000; note='reta final' }
+      ) }
+    # 02/12: vendas do MPI com utm_source tiktok (organico) CONTAM como leads organicos + meta propria 25 vendas/dia
+    tiktokSales=@{ id='1BJ-T_Aj5oeMge667xWtX_SfGCSiibcFo7l0yLWTt_BQ'; gid='0'; perDay=25; start='2026-12-02'; end='2027-01-10' }
     segGoals=@(
       [ordered]@{ key='igbio';     label='IG link na Bio';   goal=18000 }
       [ordered]@{ key='igstories'; label='IG Stories';       goal=9600 }
@@ -871,6 +882,32 @@ function Build-Funnel($cfg){
     }
   }
 
+  # ---- vendas MPI organicas do TikTok (planilha de vendas do MPI; gviz c/ query = so linhas tiktok, leve) ----
+  $tiktokDaily=@(); $tiktokGoal=$null
+  if($cfg.Contains('tiktokSales') -and $cfg.tiktokSales){ $tk=$cfg.tiktokSales
+    try {
+      $tq=[uri]::EscapeDataString("select A,E,J where lower(J) contains 'tiktok'")
+      $tkCsv=Join-Path $dataDir 'tiktok_sales.csv'
+      [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12
+      (New-Object System.Net.WebClient).DownloadFile(("https://docs.google.com/spreadsheets/d/"+$tk.id+"/gviz/tq?tqx=out:csv&gid="+$tk.gid+"&tq="+$tq),$tkCsv)
+      $tkr=@(Read-Csv $tkCsv); $tkDay=@{}; $nTk=0
+      for($i=1; $i -lt $tkr.Count; $i++){ $r=$tkr[$i]; if($r.Count -lt 3){ continue }
+        $prod=([string]$r[0]).Trim().ToUpper()
+        if($prod -ne 'MPI' -and $prod -ne 'MAPA DO PRIMEIRO INVESTIMENTO (MPI)'){ continue }   # so o MPI (sem OB/upsell/BLACK/PRO)
+        $ds=([string]$r[1]).Trim(); $d=''
+        if($ds -match '^(\d{2})/(\d{2})/(\d{4})'){ $d=$matches[3]+'-'+$matches[2]+'-'+$matches[1] } elseif($ds -match '^(\d{4}-\d{2}-\d{2})'){ $d=$matches[1] }
+        if($d -eq '' -or $d -lt [string]$tk.start -or $d -gt [string]$tk.end){ continue }
+        if(-not $tkDay.ContainsKey($d)){ $tkDay[$d]=0 }; $tkDay[$d]++; $nTk++
+      }
+      foreach($d in ($tkDay.Keys | Sort-Object)){ $tiktokDaily += [pscustomobject]@{ date=$d; n=[int]$tkDay[$d] } }
+      $tiktokGoal=[pscustomobject]@{ perDay=[int]$tk.perDay; start=[string]$tk.start; end=[string]$tk.end; ok=$true }
+      Write-Host ("  [$name] vendas MPI TikTok organico desde {0}: {1} venda(s) em {2} dia(s)" -f $tk.start,$nTk,$tkDay.Count)
+    } catch {
+      $tiktokGoal=[pscustomobject]@{ perDay=[int]$tk.perDay; start=[string]$tk.start; end=[string]$tk.end; ok=$false }
+      Write-Host ("  AVISO [$name] vendas TikTok indisponiveis: "+$_.Exception.Message)
+    }
+  }
+
   $payload=[pscustomobject]@{
     key=$cfg.key; label=$cfg.label; funnel=$cfg.label; leadsOk=$leadsOk
     taxMultiplier=$TAX; taxGoogle=$TAXG
@@ -885,6 +922,7 @@ function Build-Funnel($cfg){
     fases=@($faseKeys); faseAgg=[pscustomobject]$faseAgg
     srcOrder=@($srcOrder); srcDaily=@($srcDaily); paidDaily=@($paidDaily)
     leadGoal=$(if($cfg.Contains('leadGoal') -and $cfg.leadGoal){ [pscustomobject]$cfg.leadGoal }else{ $null })
+    tiktokDaily=@($tiktokDaily); tiktokGoal=$tiktokGoal
     segGoals=$(if($segOn){ @($cfg.segGoals | ForEach-Object { [pscustomobject]$_ }) }else{ @() }); segDaily=@($segDaily)
     pagesRows=@($pagesRows)
 

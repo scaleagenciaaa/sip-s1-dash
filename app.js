@@ -828,6 +828,40 @@ function goalTempCard(temp, goal, split){
     +'<div class="split-note">Valores-alvo = meta de '+money0(goal)+' × fatia da plataforma × fatia do público · último dia com dados: '+fmtBR(today)+'</div>'
     +'</div>';
 }
+/* ---- QUANTO INVESTIR POR DIA em cada plataforma (L23: meta × 80% Google / 20% Meta, e dentro de cada uma 70% quente / 30% frio).
+   Mesma lógica do card macro: (meta da plataforma − já investido) ÷ dias restantes (incl. hoje) → se reajusta sozinho. ---- */
+function goalDailyByChannelCard(goal, deadline, split, temp){
+  var tISO=todayISO(), daysLeft=tISO<=deadline?daysBetween(tISO,deadline)+1:0, dl=fmtBR(deadline), TAXM=+D.taxMultiplier||1;
+  var tq=temp?(+temp.quente||0):0, tf=temp?(+temp.frio||0):0;
+  var A={google:{s:0,q:0,f:0,by:{},today:0},meta:{s:0,q:0,f:0,by:{},today:0}}, dates={};
+  grain.forEach(function(r){ var c=A[r.channel]; if(!c||!isDate(r.date)) return; var s=+r.spend||0;
+    c.s+=s; c.by[r.date]=(c.by[r.date]||0)+s; dates[r.date]=1; if(isQuente(r.campaign)) c.q+=s; else c.f+=s; if(r.date===tISO) c.today+=s; });
+  var last7=Object.keys(dates).sort().slice(-7);
+  function box(name,color,ch){ var a=A[ch], share=+split[ch]||0, G=goal*share, rem=Math.max(0,G-a.s), need=daysLeft>0?rem/daysLeft:0;
+    var pace=last7.length?last7.reduce(function(s,d){return s+(a.by[d]||0);},0)/last7.length:0, proj=a.s+pace*daysLeft, done=a.s>=G;
+    var needQ=daysLeft>0?Math.max(0,G*tq-a.q)/daysLeft:0, needF=daysLeft>0?Math.max(0,G*tf-a.f)/daysLeft:0;
+    var diff=need-pace, st= done?'<b class="g-ok">✓ meta da plataforma batida</b>'
+      : pace<=0?'<span class="muted2">sem gasto nos últimos dias</span>'
+      : diff>1?'<b class="g-bad">acelerar +'+money0(diff)+'/dia</b> ('+nf1.format(dv(need,pace))+'× o ritmo)'
+      : '<b class="g-ok">ritmo atual cobre ✓</b>';
+    var isMeta=ch==='meta';
+    return '<div class="gdc-box" style="border-top:3px solid '+color+'">'
+      +'<div class="gdc-h"><span class="dot" style="background:'+color+'"></span><b>'+name+'</b> <small class="muted2">'+pct(share*100)+' da verba · meta '+money0(G)+'</small></div>'
+      +'<div class="gdc-hero">'+(done?'Meta batida 🎉':money0(need)+'<span class="gh-u">/dia</span>')+'</div>'
+      +'<div class="gdc-lab">'+(done?'já investiu '+money0(a.s):'investir por dia até <b>'+dl+'</b>'+(isMeta?' <small>(c/ imposto)</small>':''))+'</div>'
+      +(isMeta&&!done&&TAXM>1?'<div class="gdc-sub">≈ <b>'+money0(need/TAXM)+'/dia</b> no gerenciador (sem imposto)</div>':'')
+      +(temp&&!done?'<div class="gdc-temp"><span><b style="color:'+HOTC.q+'">Quente</b> '+money0(needQ)+'/dia</span><span><b style="color:'+HOTC.f+'">Frio</b> '+money0(needF)+'/dia</span></div>':'')
+      +'<div class="gdc-bar"><div class="gb-track sm"><span class="gb-fill" style="width:'+(clamp(dv(a.s,G))*100).toFixed(1)+'%;background:'+color+'"></span></div>'
+        +'<div class="gdc-legend"><span>Investido <b>'+money0(a.s)+'</b> ('+pct(dv(a.s,G)*100)+')</span><span>faltam <b>'+money0(rem)+'</b></span></div></div>'
+      +'<div class="gdc-rows">'
+        +'<div><span>Hoje até agora</span><b>'+money0(a.today)+'</b>'+(need>0?' <small class="muted2">de '+money0(need)+'</small>':'')+'</div>'
+        +'<div><span>Ritmo 7 dias</span><b>'+money0(pace)+'/dia</b></div>'
+        +'<div><span>Projeção em '+dl+'</span><b class="'+(proj>=G?'g-ok':'g-bad')+'">'+money0(proj)+'</b></div>'
+      +'</div><div class="gdc-st">'+st+'</div></div>'; }
+  return '<div class="card goalcard gdccard"><div class="card-h">💸 Quanto investir por dia em cada plataforma <span class="hint">meta '+money0(goal)+' × <b style="color:'+COL.vi+'">'+pct((+split.google||0)*100)+' Google</b> / <b style="color:'+COL.cy+'">'+pct((+split.meta||0)*100)+' Meta</b>'+(temp?' · dentro de cada uma '+pct(tq*100)+' quente / '+pct(tf*100)+' frio':'')+' · '+intf(daysLeft)+' dias restantes (incl. hoje) · o valor/dia se reajusta sozinho</span></div>'
+    +'<div class="gdc-grid">'+box('Google Ads',COL.vi,'google')+box('Meta Ads',COL.cy,'meta')+'</div>'
+    +'<div class="split-note">Valor/dia = (meta da plataforma − já investido) ÷ dias restantes, igual ao card geral · Meta já com imposto (×'+String(TAXM).replace('.',',')+') · ritmo = média dos últimos 7 dias com dados</div></div>';
+}
 function mountGoal(){
   var box=el('goalWrap'); if(!box) return;
   var html='';
@@ -838,7 +872,7 @@ function mountGoal(){
     html+=goalCard(goal, deadline, totals.spend||0, bd, '');
   }
   // divisão de verba por canal (ex.: L22 80/20)
-  if(D.goalSplit && goal>0){ html+=goalSplitCard(D.goalSplit, goal); }
+  if(D.goalSplit && goal>0){ html+=goalSplitCard(D.goalSplit, goal); if(D.goalTemp) html+=goalDailyByChannelCard(goal, deadline, D.goalSplit, D.goalTemp); }
   // quente × frio DENTRO de cada plataforma (ex.: L23 70/30)
   if(D.goalTemp && goal>0){ html+=goalTempCard(D.goalTemp, goal, D.goalSplit); }
   // metas por FASE (ex.: S3 do S1) — sempre visíveis, cada uma com o gasto da sua turma

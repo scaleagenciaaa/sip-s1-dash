@@ -572,3 +572,21 @@ tr.lg-part td{background:rgba(128,147,179,.07)} tr.lg-part small{color:var(--mut
 .aq-kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
 .aq-kpi{background:var(--bg2);border:1px solid var(--line);border-radius:10px;padding:8px 10px}
 .aq-kpi .v{font-size:15px;font-weight:700;color:var(--ink)} .aq-kpi .l{font-size:10.5px;color:var(--muted2);text-transform:uppercase;letter-spacing:.3px;margin-top:2px}
+
+/* card "Quanto investir por dia em cada plataforma" (L23) */
+.gdc-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media (max-width:760px){.gdc-grid{grid-template-columns:1fr}}
+.gdc-box{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:7px;min-width:0}
+.gdc-h{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13.5px}
+.gdc-h small{font-size:11.5px}
+.gdc-hero{font-size:28px;font-weight:800;letter-spacing:-.5px;color:var(--ink);line-height:1.1}
+.gdc-hero .gh-u{font-size:14px;font-weight:600;color:var(--muted);margin-left:2px}
+.gdc-lab{font-size:12px;color:var(--muted)}
+.gdc-sub{font-size:12px;color:var(--ink2)}
+.gdc-temp{display:flex;gap:14px;flex-wrap:wrap;font-size:12.5px;color:var(--ink2);background:var(--panel3);border-radius:8px;padding:6px 10px}
+.gdc-bar .gb-track{height:8px}
+.gdc-legend{display:flex;justify-content:space-between;gap:8px;font-size:11.5px;color:var(--muted);margin-top:4px;flex-wrap:wrap}
+.gdc-rows{display:flex;flex-direction:column;gap:3px;font-size:12.5px;border-top:1px solid var(--line);padding-top:7px}
+.gdc-rows div{display:flex;justify-content:space-between;gap:8px;color:var(--muted)}
+.gdc-rows div b{color:var(--ink)}
+.gdc-st{font-size:12.5px}

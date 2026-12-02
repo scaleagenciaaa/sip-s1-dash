@@ -99,7 +99,11 @@ $FUNNELS = @(
   # Metas (thread do Joao Kobayashi): R$ 500 mil ate 10/01/2027 - 80% Google / 20% Meta - 70% quente / 30% frio em
   # cada plataforma - 50 mil leads ORGANICOS de 02/12 a 10/01 + metas por segmento (regras em SegKeys).
   [ordered]@{ key='l23'; label='SIP-L23';
-    queriesId='17xTn-w1F3gaJqrgrQjPLqZi2Nt4x1-i0_AUhs2hz7Cc'; metaGid='203'; googleGid='204';
+    # 02/12: campanhas renomeadas p/ SIP-L23 -> queries das abas 'Geral META' (gid 338176568) e 'Geral GOOGLE'
+    # (gid 291074914) da planilha Extrator. Essas abas tem OUTROS funis (MPI, WBN...) -> campMust pega so SIP-L22*/SIP-L23*
+    # (SIP-L22 = campanhas religadas em 01/12 p/ leads do L23; o L22 corta em 30/11). Abas antigas 203/204 seguem no L22.
+    queriesId='17xTn-w1F3gaJqrgrQjPLqZi2Nt4x1-i0_AUhs2hz7Cc'; metaGid='338176568'; googleGid='291074914';
+    campMust='^SIP-L2[23](?!\d)'
     leadsId='1yL1JDjT6Ijt4pdS9HdeX9cqCuibkAYbHu7C-Glr3z6Y';   leadsGid='339410385'
     tagMust='^SIP-L23$'
     dateFrom='2026-12-01'
@@ -477,6 +481,15 @@ function Build-Funnel($cfg){
     if($L_MAIL -lt 0 -or $L_UCAMP -lt 0){ $leadsOk=$false; Write-Host ("AVISO: [$name] leads sem colunas esperadas (email/utm_campaign) -> funil sem leads") }
   }
 
+  # ---- campanhas DO funil (aba compartilhada c/ outros funis, ex.: Extrator 'Geral META/GOOGLE'): campMust = regex
+  #      que o nome da campanha PRECISA casar; o resto (MPI, WBN...) sai antes de tudo. ----
+  $campMust = if($cfg.Contains('campMust') -and $cfg.campMust){ [string]$cfg.campMust } else { '' }
+  if($campMust -ne ''){
+    $nM0=$qd.Count; $nG0=$qgd.Count
+    $qd  = @($qd  | Where-Object { $_.Count -gt $Q_CAMP -and (Norm $_[$Q_CAMP]) -match $campMust })
+    $qgd = @($qgd | Where-Object { $_.Count -gt $G_CAMP -and (Norm (Cell $_ $G_CAMP)) -match $campMust })
+    Write-Host ("  [$name] campMust '{0}': Meta {1}/{2} linha(s), Google {3}/{4} linha(s)" -f $campMust,$qd.Count,$nM0,$qgd.Count,$nG0)
+  }
   # ---- campanhas FORA da captacao (ex.: L22 aquecimento/contagem regressiva "E3-AQC"): somem do gasto,
   #      CPL, metas, arvore, V2 e paginas. Ficam so na aba Aquecimento (via MCP). Regex por funil em campExclude.
   $campEx = if($cfg.Contains('campExclude') -and $cfg.campExclude){ [string]$cfg.campExclude } else { '' }

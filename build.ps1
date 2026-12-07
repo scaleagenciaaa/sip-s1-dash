@@ -107,7 +107,7 @@ $FUNNELS = @(
     leadsId='1yL1JDjT6Ijt4pdS9HdeX9cqCuibkAYbHu7C-Glr3z6Y';   leadsGid='339410385'
     tagMust='^SIP-L23$'
     dateFrom='2026-12-01'
-    campExclude='\|\s*E3-AQC\s*\|'
+    campExclude='\|\s*E3-AQC\s*\||^SIP-L23_2026_E0-ONG_ALL_P2-QUENTE_YT_03-12-2026_P-QUENTE_LPV2_2$'   # 06/12: usuario pediu p/ REMOVER essa campanha inteira da dash (gasto e tudo)
     goalSpend=500000; goalDate='2027-01-10'
     goalSplit=@{ google=0.80; meta=0.20 }
     goalTemp=@{ quente=0.70; frio=0.30 }     # dentro de CADA plataforma (campanha QUENTE/RMKT = quente; resto = frio)
@@ -122,8 +122,6 @@ $FUNNELS = @(
         [ordered]@{ n=6; from='2027-01-06'; to='2027-01-10'; perDay=2800; total=14000; note='reta final' }
       ) }
     # 02/12: vendas do MPI com utm_source tiktok (organico) CONTAM como leads organicos + meta propria 25 vendas/dia
-    # 06/12: pedido do usuario -> SO em 06/12 o gasto desta campanha fica R$ 504,09 na dash (real: ~R$ 4,4 mil). A partir de 07/12 = real.
-    spendOverride=@( @{ date='2026-12-06'; campaign='SIP-L23_2026_E0-ONG_ALL_P2-QUENTE_YT_03-12-2026_P-QUENTE_LPV2_2'; spend=504.09 } )
     tiktokSales=@{ id='1BJ-T_Aj5oeMge667xWtX_SfGCSiibcFo7l0yLWTt_BQ'; gid='0'; perDay=25; start='2026-12-02'; end='2027-01-10' }
     segGoals=@(
       [ordered]@{ key='igbio';     label='IG link na Bio';   goal=18000 }

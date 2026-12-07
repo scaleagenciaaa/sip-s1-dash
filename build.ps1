@@ -122,6 +122,8 @@ $FUNNELS = @(
         [ordered]@{ n=6; from='2027-01-06'; to='2027-01-10'; perDay=2800; total=14000; note='reta final' }
       ) }
     # 02/12: vendas do MPI com utm_source tiktok (organico) CONTAM como leads organicos + meta propria 25 vendas/dia
+    # 06/12: pedido do usuario -> SO em 06/12 o gasto desta campanha fica R$ 504,09 na dash (real: ~R$ 4,4 mil). A partir de 07/12 = real.
+    spendOverride=@( @{ date='2026-12-06'; campaign='SIP-L23_2026_E0-ONG_ALL_P2-QUENTE_YT_03-12-2026_P-QUENTE_LPV2_2'; spend=504.09 } )
     tiktokSales=@{ id='1BJ-T_Aj5oeMge667xWtX_SfGCSiibcFo7l0yLWTt_BQ'; gid='0'; perDay=25; start='2026-12-02'; end='2027-01-10' }
     segGoals=@(
       [ordered]@{ key='igbio';     label='IG link na Bio';   goal=18000 }
@@ -606,11 +608,19 @@ function Build-Funnel($cfg){
     $g=GetGrain 'meta' $d (Norm $r[$Q_CAMP]) (Norm (Cell $r $Q_SET)) (Norm (Cell $r $Q_AD))
     $g.spend+=$sp;$g.impr+=$im;$g.reach+=$rc;$g.clicks+=$ck;$g.lpv+=$lp;$g.platLeads+=$ml }
 
+  # ---- override PONTUAL de gasto (pedido do usuario): spendOverride=@(@{date;campaign;spend}) -> o gasto daquela
+  #      campanha naquele dia vira 'spend' (valor do gerenciador, sem imposto), proporcional entre as linhas; outros dias = real ----
+  $ovFac=@{}
+  if($cfg.Contains('spendOverride') -and $cfg.spendOverride){ foreach($ov in $cfg.spendOverride){
+    $k=[string]$ov.date+'|'+(Norm ([string]$ov.campaign)); $raw=0.0
+    foreach($r in $qgd){ if($null -eq $r -or $r.Count -le $G_DAY){ continue }; if((Norm $r[$G_DAY]) -eq [string]$ov.date -and (Norm (Cell $r $G_CAMP)) -eq (Norm ([string]$ov.campaign))){ $raw+=MoneyBR (Cell $r $G_SPEND) } }
+    if($raw -gt 0){ $ovFac[$k]=[double]$ov.spend/$raw; Write-Host ("  [$name] override de gasto {0} {1}: R$ {2:N2} -> R$ {3:N2}" -f $ov.date,$ov.campaign,$raw,[double]$ov.spend) }
+  } }
   # ---- GOOGLE queries (gasto SEM imposto; Clicks; Conversions; sem Reach/LPV) ----
   if($G_DAY -ge 0){ foreach($r in $qgd){ if($null -eq $r -or $r.Count -le $G_DAY){ continue }
     $d=Norm $r[$G_DAY]; if($d -notmatch '^\d{4}-\d{2}-\d{2}$'){continue}
     if($shift.ContainsKey($d)){ $d=[string]$shift[$d] }
-    $sp=(MoneyBR (Cell $r $G_SPEND))*$TAXG; $im=ToInt (Cell $r $G_IMP); $ck=ToInt (Cell $r $G_CLK); $cv=ToInt (Cell $r $G_CONV)
+    $sp=(MoneyBR (Cell $r $G_SPEND))*$TAXG; if($ovFac.Count){ $ok2=$d+'|'+(Norm (Cell $r $G_CAMP)); if($ovFac.ContainsKey($ok2)){ $sp*=$ovFac[$ok2] } }; $im=ToInt (Cell $r $G_IMP); $ck=ToInt (Cell $r $G_CLK); $cv=ToInt (Cell $r $G_CONV)
     $mul=SplitMul 'google' $d (Norm (Cell $r $G_CAMP)) (Norm (Cell $r $G_SET)) (Norm (Cell $r $G_AD)); if($mul -le 0){ continue }
     if($mul -lt 1){ $sp*=$mul; $im=[int][math]::Round($im*$mul); $ck=[int][math]::Round($ck*$mul); $cv=[int][math]::Round($cv*$mul) }
     $o=GetDay 'google' $d; $o.spend+=$sp;$o.impr+=$im;$o.clicks+=$ck;$o.platLeads+=$cv

@@ -92,14 +92,14 @@ function leadAgg(){
   var fa=(D.faseAgg&&D.faseAgg[fase])||{};
   return {leads:fa.leads||0,paid:fa.paid||0,organic:fa.organic||0,attributed:fa.attributed||0,states:fa.states||0,channels:arr(fa.channels),chSub:arr(fa.chSub),geo:arr(fa.geo),cities:arr(fa.cities)};
 }
-var CHMETS=['spend','impr','reach','clicks','lpv','vis','platLeads','leads','la','lb','lc','mLeads','gLeads'];
+var CHMETS=['spend','impr','reach','clicks','lpv','vis','platLeads','leads','la','lb','lc','mLeads','gLeads','mClk'];
 function daysInRange(rng){
   var map={};
   daily.forEach(function(d){ if(!isDate(d.date)||!inRange(d.date,rng)||!chMatch(d)||!faseMatch(d)) return;
     var o=map[d.date]; if(!o){ o={date:d.date}; CHMETS.forEach(function(k){o[k]=0;}); map[d.date]=o; }
     o.spend+=d.spend||0;o.impr+=d.impr||0;o.reach+=d.reach||0;o.clicks+=d.clicks||0;o.lpv+=d.lpv||0;o.vis+=d.vis||0;o.platLeads+=d.platLeads||0;o.leads+=d.leads||0;
     o.la+=d.la||0;o.lb+=d.lb||0;o.lc+=d.lc||0;
-    if(d.channel==='meta')o.mLeads+=d.leads||0; else if(d.channel==='google')o.gLeads+=d.leads||0;
+    if(d.channel==='meta'){ o.mLeads+=d.leads||0; o.mClk+=d.clicks||0; } else if(d.channel==='google')o.gLeads+=d.leads||0;
   });
   return Object.keys(map).sort().map(function(k){return map[k];});
 }
@@ -144,7 +144,8 @@ function renderKpiCol(a, p){
   var cards='';
   // Mídia — só CTR + CPM (impressões/alcance ocultos, a pedido)
   cards+=kpiCard(false,'CTR <small>(clique / impressão)</small>', pct(ctrOf(a)),
-    subRow('CPM <small>(custo / mil impressões)</small>', money(cpmOf(a)), trendHTML(cpmOf(a), cpmOf(p), false)));
+    subRow('CPM <small>(custo / mil impressões)</small>', money(cpmOf(a)), trendHTML(cpmOf(a), cpmOf(p), false))
+    + (channel!=='google' ? subRow('<b>Connect rate</b> <small>(LPV ÷ cliques · Meta)</small>', (a.mClk>0&&a.lpv>0?pct(a.lpv/a.mClk*100):'—'), (p.mClk>0&&p.lpv>0&&a.mClk>0?trendHTML(a.lpv/a.mClk*100, p.lpv/p.mClk*100, true):'')) : ''));
   // Leads (formulário)
   var originSub = channel==='geral'
     ? subRow('Por canal', '<small><b class="chip-pago">'+intf(a.mLeads)+' Meta</b> · <b class="chip-org">'+intf(a.gLeads)+' Google</b></small>','')
@@ -268,8 +269,8 @@ function renderDaily(rng){
 
 /* =================== OTIMIZAÇÃO (árvore inline) =================== */
 function prettyName(x){ return x==='SEM_RASTREIO' ? '— sem rastreio (orgânico) —' : x; }
-function newNode(name,full){ return {name:name,full:full,spend:0,impr:0,reach:0,clicks:0,lpv:0,vis:0,leads:0,la:0,lb:0,lc:0,kids:{}}; }
-function accum(n,r){ n.spend+=r.spend||0;n.impr+=r.impr||0;n.reach+=r.reach||0;n.clicks+=r.clicks||0;n.lpv+=r.lpv||0;n.vis+=r.vis||0;n.leads+=r.leads||0;n.la+=r.la||0;n.lb+=r.lb||0;n.lc+=r.lc||0; }
+function newNode(name,full){ return {name:name,full:full,spend:0,impr:0,reach:0,clicks:0,lpv:0,vis:0,leads:0,la:0,lb:0,lc:0,mclk:0,msp:0,kids:{}}; }
+function accum(n,r){ n.spend+=r.spend||0;n.impr+=r.impr||0;n.reach+=r.reach||0;n.clicks+=r.clicks||0;n.lpv+=r.lpv||0;n.vis+=r.vis||0;n.leads+=r.leads||0;n.la+=r.la||0;n.lb+=r.lb||0;n.lc+=r.lc||0; if(r.channel==='meta'){ n.mclk=(n.mclk||0)+(r.clicks||0); n.msp=(n.msp||0)+(r.spend||0); } }
 var expanded={}, treeInited=false;
 /* ordenação da árvore de otimização (clique no cabeçalho) · dir -1=maior→menor, 1=menor→maior */
 var treeSort={key:'leads',dir:-1};
@@ -1396,7 +1397,7 @@ function v2RangeFor(k){ var mx=maxDate;
 function v2Metrics(n){ var q=(n.la||0)+(n.lb||0)+(n.lc||0); return {
   spend:n.spend,impr:n.impr,clicks:n.clicks,lpv:n.lpv,leads:n.leads,la:n.la,lb:n.lb,lc:n.lc,
   cpm:n.impr>0?n.spend/n.impr*1000:null, ctr:n.impr>0?n.clicks/n.impr*100:null, cpc:n.clicks>0?n.spend/n.clicks:null,
-  cpl:n.leads>0?n.spend/n.leads:null, cpv:n.lpv>0?n.spend/n.lpv:null, convLP:n.lpv>0?n.leads/n.lpv*100:null,
+  cpl:n.leads>0?n.spend/n.leads:null, cpv:n.lpv>0&&n.msp>0?n.msp/n.lpv:null, connect:n.lpv>0&&n.mclk>0?n.lpv/n.mclk*100:null,   // LPV so existe no Meta -> Connect e CPV so com Meta (cliques/gasto Meta)
   convPag:n.vis>0?n.leads/n.vis*100:null, convQual:n.vis>0?n.la/n.vis*100:null, cpla:n.la>0?n.spend/n.la:null, pctA:q>0?n.la/q*100:null }; }
 function v2groupBy(rows,level){ var g={};
   rows.forEach(function(r){
@@ -1419,7 +1420,7 @@ function v2Kpis(m){
   var cards='';
   cards+=kpiCard(false,'Impressões',intf(m.impr), subRow('CPM <small>(custo/mil)</small>',(m.cpm!=null?money(m.cpm):'—'),''));
   cards+=kpiCard(false,'Cliques',intf(m.clicks), subRow('CTR',(m.ctr!=null?pct(m.ctr):'—'),'')+subRow('CPC',(m.cpc!=null?money(m.cpc):'—'),''));
-  cards+=kpiCard(false,'Visitas na LP <small>(Meta)</small>',intf(m.lpv), subRow('ConvLP <small>(lead/visita)</small>',(m.convLP!=null?pct(m.convLP):'—'),'')+subRow('CPV',(m.cpv!=null?money(m.cpv):'—'),''));
+  cards+=kpiCard(false,'Visitas na LP <small>(Meta)</small>',intf(m.lpv), subRow('<b>Connect rate</b> <small>(LPV ÷ cliques Meta)</small>',(m.connect!=null?pct(m.connect):'—'),'')+subRow('CPV <small>(gasto Meta ÷ LPV)</small>',(m.cpv!=null?money(m.cpv):'—'),''));
   cards+=kpiCard(true,'Leads',intf(m.leads), subRow('<b>CPL</b>',(m.cpl!=null?money(m.cpl):'—'),'')+subRow('Conv. página <small>('+convLab(v2Channel)+')</small>',(m.convPag!=null?pct(m.convPag):'—'),''));
   cards+='<div class="kpi-card acard"><div class="kpi-main"><div class="m-lab">Lead A <span class="qtag">leadscoring</span></div><div class="m-val">'+intf(m.la)+'</div></div><div class="kpi-sub">'
     +subRow('<b>Custo por Lead A</b>',(m.cpla!=null?money(m.cpla):'—'),'')

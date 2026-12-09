@@ -344,7 +344,7 @@ function Sum0($arr,$p){ $s=($arr|Measure-Object $p -Sum).Sum; if($null -eq $s){r
 # nomes reais das queries (p/ casar a atribuicao), por canal.
 # AD_051 pode aparecer em 2 campanhas Meta -> casar por CAMPANHA+ANUNCIO (nao so anuncio)
 function BuildSets($rows,$ci,$si,$ai){
-  $S=@{campSet=@();campDe=@{};adDe=@{};campAdToAdset=@{};campAdsetSet=@{}}
+  $S=@{campSet=@();campDe=@{};adDe=@{};campAdToAdset=@{};campAdsetSet=@{};campAdsets=@{}}
   foreach($r in $rows){
     if($null -eq $r -or $ci -lt 0 -or $r.Count -le $ci){ continue }
     $cn=Norm $r[$ci]; $sn= if($si -ge 0 -and $r.Count -gt $si){Norm $r[$si]}else{''}; $an= if($ai -ge 0 -and $r.Count -gt $ai){Norm $r[$ai]}else{''}
@@ -352,9 +352,22 @@ function BuildSets($rows,$ci,$si,$ai){
     if($an -ne ''){ $S.adDe[(Deaccent $an)]=$an }
     if($cn -ne '' -and $an -ne '' -and $sn -ne ''){ $S.campAdToAdset[(Deaccent $cn)+'||'+(Deaccent $an)]=$sn }
     # conjuntos VALIDOS por campanha (p/ casar o conjunto real via utm_term do lead)
-    if($cn -ne '' -and $sn -ne ''){ $S.campAdsetSet[(Deaccent $cn)+'||'+(Deaccent $sn)]=$sn }
+    if($cn -ne '' -and $sn -ne ''){ $S.campAdsetSet[(Deaccent $cn)+'||'+(Deaccent $sn)]=$sn
+      $ck=Deaccent $cn; if(-not $S.campAdsets.ContainsKey($ck)){ $S.campAdsets[$ck]=@{} }; $S.campAdsets[$ck][(Deaccent $sn)]=$sn }
   }
   return $S
+}
+# conjunto RENOMEADO (08/12: "20 | AUTO | ENVOLVIMENTO 180D | ..." virou "... ENVOLVIMENTO 180D isolado | ..." no Meta,
+# mas o utm_term do link ficou o antigo): casa com o UNICO conjunto da campanha com a mesma qtd de blocos "|"
+# em que cada bloco do utm_term e igual ou o comeco do bloco do conjunto (ou vice-versa). Ambiguo/nenhum = ''.
+function FallbackAdset($campDe,$termDe,$S){
+  if(-not $S.campAdsets.ContainsKey($campDe)){ return '' }
+  $tb=@($termDe -split '\|' | ForEach-Object { $_.Trim() }); $hit=@()
+  foreach($sd in $S.campAdsets[$campDe].Keys){ $sb=@($sd -split '\|' | ForEach-Object { $_.Trim() }); if($sb.Count -ne $tb.Count){ continue }
+    $ok=$true; for($i=0; $i -lt $tb.Count; $i++){ $a=$tb[$i]; $b=$sb[$i]; if(-not ($a -eq $b -or $b.StartsWith($a+' ') -or $a.StartsWith($b+' '))){ $ok=$false; break } }
+    if($ok){ $hit+=$sd } }
+  if($hit.Count -eq 1){ return $S.campAdsets[$campDe][$hit[0]] }
+  return ''
 }
 # atribui um lead a um canal: casa utm_campaign -> campanha do canal; utm_content -> anuncio; conjunto/adgroup derivado
 function Attribute($camp,$cont,$term,$S){
@@ -369,7 +382,8 @@ function Attribute($camp,$cont,$term,$S){
   # anuncio -> derivar por anuncio jogaria tudo num conjunto so). So sobrepoe se o utm_term
   # bater com um conjunto valido DESSA campanha.
   $t2=Norm $term
-  if($t2 -ne ''){ $tk=(Deaccent $cName)+'||'+(Deaccent $t2); if($S.campAdsetSet.ContainsKey($tk)){ $sName=$S.campAdsetSet[$tk] } }
+  if($t2 -ne ''){ $tk=(Deaccent $cName)+'||'+(Deaccent $t2); if($S.campAdsetSet.ContainsKey($tk)){ $sName=$S.campAdsetSet[$tk] }
+    else { $fb=FallbackAdset (Deaccent $cName) (Deaccent $t2) $S; if($fb -ne ''){ $sName=$fb } } }
   return @{camp=$cName;adset=$sName;ad=$aName}
 }
 function NowBR(){
